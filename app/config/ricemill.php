@@ -62,6 +62,15 @@ return [
         // A web sign-in from a network the login may not use is held until it is proven (e-mail code, else QR
         // approval) and the network is then added; off: refused as before.
         'new_network_check' => (bool) env('RICEMILL_NEW_NETWORK_CHECK', true),
+        // What makes a network trusted besides the IP list and the mill networks (App\Domain\Auth\NetworkTrust).
+        // device: the person's own approved device, in a trusted country, may change IP freely (providers change it
+        // many times a day). ip: the IP list only, as before.
+        'network_trust' => env('RICEMILL_NETWORK_TRUST', 'device'),
+        // Countries an approved device may sign in from without the check (two-letter codes, comma-separated); a country
+        // the person signed in from before also counts.
+        'trusted_countries' => env('RICEMILL_TRUSTED_COUNTRIES', 'PK'),
+        // Role codes kept on the IP list only (e.g. OWNER,SUPER_ADMIN); empty: none.
+        'strict_ip_roles' => env('RICEMILL_STRICT_IP_ROLES', ''),
         // A web sign-in from a device not approved yet, by somebody with an e-mail on the login: the code sent there
         // approves the device (nobody else has to). Off: another Owner / the administrator approves it, as before.
         'new_device_email_check' => (bool) env('RICEMILL_NEW_DEVICE_EMAIL_CHECK', true),

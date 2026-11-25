@@ -7,8 +7,10 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\FileController;
 use App\Http\Controllers\Api\V1\GateBarrierController;
+use App\Http\Controllers\Api\V1\InventoryController;
 use App\Http\Controllers\Api\V1\LeaveController;
 use App\Http\Controllers\Api\V1\LiveWeightController;
+use App\Http\Controllers\Api\V1\ProductionController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\SyncController;
 use App\Http\Controllers\WhatsAppWebhookController;
@@ -55,6 +57,26 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('leave/me', [LeaveController::class, 'me'])->name('leave.me');
         Route::post('leave/requests', [LeaveController::class, 'store'])->name('leave.store');
         Route::post('leave/requests/{leaveRequest}/withdraw', [LeaveController::class, 'withdraw'])->whereUuid('leaveRequest')->name('leave.withdraw');
+
+        // Godowns, stock, paddy receiving and stock movements (docs/production-godowns.md).
+        Route::get('godowns', [InventoryController::class, 'godowns'])->name('godowns.index');
+        Route::post('godowns', [InventoryController::class, 'storeGodown'])->name('godowns.store');
+        Route::get('godowns/{godown}/stock', [InventoryController::class, 'godownStock'])->whereUuid('godown')->name('godowns.stock');
+        Route::get('inventory/godown-stock', [InventoryController::class, 'stock'])->name('inventory.stock');
+        Route::get('inventory/ledger', [InventoryController::class, 'ledger'])->name('inventory.ledger');
+        Route::post('paddy-receivings', [InventoryController::class, 'receivePaddy'])->name('paddy.receive');
+        Route::get('stock-movements', [InventoryController::class, 'movements'])->name('movements.index');
+        Route::post('stock-movements', [InventoryController::class, 'storeMovement'])->name('movements.store');
+        Route::get('stock-movements/{movement}', [InventoryController::class, 'showMovement'])->whereUuid('movement')->name('movements.show');
+        Route::post('stock-movements/{movement}/{action}', [InventoryController::class, 'movementStep'])->whereUuid('movement')->whereAlpha('action')->name('movements.step');
+        Route::post('stock-movement-items/{item}/resolve', [InventoryController::class, 'resolveItem'])->whereUuid('item')->name('movements.resolve');
+        // Production batches with approval and posting, and production figures.
+        Route::get('production/batches', [ProductionController::class, 'index'])->name('production.index');
+        Route::post('production/batches', [ProductionController::class, 'store'])->name('production.store');
+        Route::get('production/batches/{batch}', [ProductionController::class, 'show'])->whereUuid('batch')->name('production.show');
+        Route::post('production/batches/{batch}/{action}', [ProductionController::class, 'step'])->whereUuid('batch')->where('action', '[a-z-]+')->name('production.step');
+        Route::get('production/reports/recovery', [ProductionController::class, 'recovery'])->name('production.recovery');
+        Route::get('production/reports/summary', [ProductionController::class, 'summary'])->name('production.summary');
 
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');

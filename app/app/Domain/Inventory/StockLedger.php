@@ -7,6 +7,7 @@ namespace App\Domain\Inventory;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Domain\Tenancy\TenantContext;
+use App\Models\Inventory\PaddyLot;
 use App\Models\Inventory\StockBalance;
 use App\Models\Inventory\StockEntry;
 use App\Models\Masters\Godown;
@@ -30,7 +31,7 @@ final class StockLedger
     ) {}
 
     /**
-     * @param  array{source_type?: string|null, source_id?: string|null, batch_id?: string|null, reverses_id?: string|null, note?: string|null}  $context
+     * @param  array{source_type?: string|null, source_id?: string|null, batch_id?: string|null, reverses_id?: string|null, note?: string|null, lot_id?: string|null}  $context
      */
     public function post(Product $product, Godown $godown, Weight $quantity, string $movement, array $context = [], ?CarbonInterface $occurredAt = null): StockEntry
     {
@@ -50,6 +51,14 @@ final class StockLedger
                     $product->name, $godown->name, $balance->quantity_kg, ltrim($quantity->kg, '-'),
                 ));
             }
+            $lotId = $context['lot_id'] ?? null;
+            if ($lotId !== null && $quantity->isNegative()) {
+                $inLot = $this->lotBalance($lotId, $godown->id);
+                if ($inLot->plus($quantity)->isNegative()) {
+                    throw new BusinessRuleViolation(sprintf('Not enough of lot %s in %s: %s kg available, %s kg requested.',
+                        (string) PaddyLot::query()->whereKey($lotId)->value('number'), $godown->name, $inLot->kg, ltrim($quantity->kg, '-')));
+                }
+            }
 
             $entry = StockEntry::query()->create([
                 'product_id' => $product->id,
@@ -61,6 +70,7 @@ final class StockLedger
                 'batch_id' => $context['batch_id'] ?? null,
                 'reverses_id' => $context['reverses_id'] ?? null,
                 'note' => $context['note'] ?? null,
+                'lot_id' => $lotId,
                 'occurred_at' => $occurredAt ?? now(),
                 'created_at' => now(),
             ]);
@@ -89,10 +99,110 @@ final class StockLedger
             throw new BusinessRuleViolation('Source and destination godown are the same.');
         }
 
-        return DB::transaction(fn () => [
-            $this->post($product, $from, Weight::zero()->minus($quantity), StockEntry::TRANSFER_OUT, $context),
-            $this->post($product, $to, $quantity, StockEntry::TRANSFER_IN, $context),
-        ]);
+        return DB::transaction(function () use ($product, $from, $to, $quantity, $context): array {
+            $pairs = [];
+            foreach ($this->postFromLots($product, $from, $quantity, StockEntry::TRANSFER_OUT, $context, null, $context['lot_id'] ?? null) as $out) {
+                // The same lot arrives at the other godown.
+                $in = ['lot_id' => $out->lot_id] + $context;
+                unset($in['no_lot']);
+                $pairs[] = [$out, $this->post($product, $to, Weight::kg(ltrim((string) $out->quantity_kg, '-')), StockEntry::TRANSFER_IN, $in)];
+            }
+
+            return $pairs[0];
+        });
+    }
+
+    /**
+     * Takes stock out of a godown. Paddy is taken from its lots: the lot asked for, or else the oldest lot first
+     * (then paddy that has no lot, such as opening stock), so every kg that leaves still says which receipt it
+     * came from. Other products leave in one row.
+     *
+     * @param  array{source_type?: string|null, source_id?: string|null, batch_id?: string|null, note?: string|null, lot_id?: string|null}  $context
+     * @return list<StockEntry> one row per lot taken from
+     */
+    public function postFromLots(Product $product, Godown $godown, Weight $quantity, string $movement, array $context = [], ?CarbonInterface $occurredAt = null, ?string $lotId = null): array
+    {
+        $quantity = Weight::kg(ltrim($quantity->kg, '-'));
+        // no_lot: paddy that has no lot (opening stock) moved as such, not taken from the lots.
+        $noLot = (bool) ($context['no_lot'] ?? false);
+        unset($context['lot_id'], $context['no_lot']);
+        if ($lotId !== null || $noLot || $product->category !== 'paddy') {
+            return [$this->post($product, $godown, Weight::zero()->minus($quantity), $movement, ['lot_id' => $lotId] + $context, $occurredAt)];
+        }
+
+        return DB::transaction(function () use ($product, $godown, $quantity, $movement, $context, $occurredAt): array {
+            $balance = $this->lockBalance($product, $godown);
+            if (Weight::kg($balance->quantity_kg)->minus($quantity)->isNegative()) {
+                throw new BusinessRuleViolation(sprintf('Not enough %s in %s: %s kg available, %s kg requested.', $product->name, $godown->name, $balance->quantity_kg, $quantity->kg));
+            }
+            $entries = [];
+            $left = $quantity;
+            foreach ($this->lotsIn($product, $godown) as $lot) {
+                if (bccomp($left->kg, '0', 3) <= 0) {
+                    break;
+                }
+                $take = bccomp($lot['kg'], $left->kg, 3) >= 0 ? $left : Weight::kg($lot['kg']);
+                $entries[] = $this->post($product, $godown, Weight::zero()->minus($take), $movement, ['lot_id' => $lot['lot_id']] + $context, $occurredAt);
+                $left = $left->minus($take);
+            }
+            if (bccomp($left->kg, '0', 3) > 0) {
+                $entries[] = $this->post($product, $godown, Weight::zero()->minus($left), $movement, $context, $occurredAt);
+            }
+
+            return $entries;
+        });
+    }
+
+    /** How much of a lot is in a godown now. */
+    public function lotBalance(string $lotId, string $godownId): Weight
+    {
+        $lot = PaddyLot::query()->find($lotId);
+        $godown = Godown::query()->find($godownId);
+        if ($lot === null || $godown === null) {
+            return Weight::zero();
+        }
+        foreach ($this->lotsIn($lot->product, $godown) as $row) {
+            if ($row['lot_id'] === $lotId) {
+                return Weight::kg($row['kg']);
+            }
+        }
+
+        return Weight::zero();
+    }
+
+    /**
+     * The lots of a product in a godown with stock left, oldest receipt first.
+     *
+     * Paddy taken out without naming a lot (a sale slip, a stock adjustment, a quick bill) is counted
+     * against the oldest lots, so the lots of a godown never add up to more than its balance.
+     *
+     * @return list<array{lot_id: string, number: string, kg: string}>
+     */
+    public function lotsIn(Product $product, Godown $godown): array
+    {
+        $sums = StockEntry::query()->toBase()->where('product_id', $product->id)->where('godown_id', $godown->id)->whereNotNull('lot_id')
+            ->groupBy('lot_id')->selectRaw('lot_id, SUM(quantity_kg) AS kg')->havingRaw('SUM(quantity_kg) > 0')->pluck('kg', 'lot_id');
+        if ($sums->isEmpty()) {
+            return [];
+        }
+        $unlotted = StockEntry::query()->where('product_id', $product->id)->where('godown_id', $godown->id)->whereNull('lot_id')->sum('quantity_kg');
+        // Unlotted outflows beyond unlotted inflows came out of the lots.
+        $drawn = bccomp((string) ($unlotted ?: '0'), '0', 3) < 0 ? ltrim(bcadd((string) $unlotted, '0', 3), '-') : '0';
+
+        $rows = [];
+        foreach (PaddyLot::query()->whereIn('id', $sums->keys())->orderBy('received_at')->orderBy('number')->get() as $l) {
+            $kg = bcadd((string) $sums[$l->id], '0', 3);
+            if (bccomp($drawn, '0', 3) > 0) {
+                $take = bccomp($drawn, $kg, 3) >= 0 ? $kg : $drawn;
+                $kg = bcsub($kg, $take, 3);
+                $drawn = bcsub($drawn, $take, 3);
+            }
+            if (bccomp($kg, '0', 3) > 0) {
+                $rows[] = ['lot_id' => $l->id, 'number' => $l->number, 'kg' => $kg];
+            }
+        }
+
+        return $rows;
     }
 
     /** Correction: posts the opposite quantity referencing the original row. */
@@ -107,7 +217,7 @@ final class StockLedger
             $entry->godown,
             Weight::zero()->minus(Weight::kg($entry->quantity_kg)),
             StockEntry::REVERSAL,
-            ['source_type' => $entry->source_type, 'source_id' => $entry->source_id, 'batch_id' => $entry->batch_id, 'reverses_id' => $entry->id, 'note' => $reason],
+            ['source_type' => $entry->source_type, 'source_id' => $entry->source_id, 'batch_id' => $entry->batch_id, 'reverses_id' => $entry->id, 'note' => $reason, 'lot_id' => $entry->lot_id],
         );
     }
 

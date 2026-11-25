@@ -66,11 +66,13 @@ final class PermissionCatalog
         'production.view' => ['production', 'View production'],
         'production.log' => ['production', 'Record production logs'],
         'batch.manage' => ['production', 'Open and close batches'],
+        'production.approve' => ['production', 'Approve production batches, post them to stock and approve their reversal (not one\'s own)'],
+        'production.cost.view' => ['production', 'View production costing (cost per kg of each batch)'],
         // Inventory
         'stock.view' => ['inventory', 'View stock'],
         'stock.adjust' => ['inventory', 'Request stock adjustments'],
-        'requisition.create' => ['inventory', 'Create requisitions'],
-        'requisition.approve' => ['inventory', 'Approve requisitions'],
+        'requisition.create' => ['inventory', 'Create requisitions and stock transfers; dispatch and receive transfers'],
+        'requisition.approve' => ['inventory', 'Approve requisitions and stock transfers; resolve transfer shortages and damage (not one\'s own)'],
         // Sales and dispatch
         'sales.view' => ['sales', 'View sales'],
         'sales.order' => ['sales', 'Create sales orders and deals'],

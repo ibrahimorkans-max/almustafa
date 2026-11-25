@@ -42,8 +42,8 @@ dataset('phase 4 screens', [
     'stock' => ['/admin/stock', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'ACCOUNTANT', 'SUPERVISOR', 'INVENTORY_MANAGER']],
     'ledger' => ['/admin/stock-ledger', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'ACCOUNTANT', 'SUPERVISOR', 'INVENTORY_MANAGER']],
     'requisitions' => ['/admin/requisitions', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'ACCOUNTANT', 'SUPERVISOR', 'INVENTORY_MANAGER']],
-    'batches' => ['/admin/batches', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'SUPERVISOR', 'INVENTORY_MANAGER', 'LAB_TECHNICIAN']],
-    'outturn' => ['/admin/outturn-standards', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'SUPERVISOR', 'INVENTORY_MANAGER', 'LAB_TECHNICIAN']],
+    'batches' => ['/admin/batches', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'ACCOUNTANT', 'SUPERVISOR', 'INVENTORY_MANAGER', 'LAB_TECHNICIAN']],
+    'outturn' => ['/admin/outturn-standards', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'ACCOUNTANT', 'SUPERVISOR', 'INVENTORY_MANAGER', 'LAB_TECHNICIAN']],
     'counts' => ['/admin/stock-counts', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'ACCOUNTANT', 'SUPERVISOR', 'INVENTORY_MANAGER']],
     'alerts' => ['/admin/alerts', ['OWNER', 'SUPER_ADMIN', 'EXECUTIVE', 'ACCOUNTANT', 'SUPERVISOR', 'INVENTORY_MANAGER', 'LAB_TECHNICIAN']],
 ]);

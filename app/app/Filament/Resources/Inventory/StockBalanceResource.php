@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Inventory;
 
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Inventory\StockBalanceResource\Pages;
 use App\Filament\Support\Units;
 use App\Models\Inventory\StockBalance;
 use App\Models\Masters\Godown;
 use App\Models\Masters\Product;
+use App\Support\Locales;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
@@ -21,7 +23,7 @@ use Illuminate\Database\Eloquent\Builder;
 /** Current stock per product and godown — a projection of the stock ledger (read-only). */
 class StockBalanceResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = StockBalance::class;
 
@@ -38,7 +40,7 @@ class StockBalanceResource extends Resource
     protected static ?int $navigationSort = 10;
 
     /** @var array<string, string> */
-    public const CATEGORY_LABELS = ['paddy' => 'Paddy', 'rice' => 'Rice', 'by_product' => 'By-products', 'packing' => 'Packing', 'consumable' => 'Consumables', 'other' => 'Other'];
+    public const CATEGORY_LABELS = ['paddy' => 'Paddy', 'rice' => 'Rice', 'by_product' => 'By-products', 'recoverable_waste' => 'Recoverable waste', 'waste' => 'Waste', 'packing' => 'Packing', 'consumable' => 'Consumables', 'other' => 'Other'];
 
     public static function table(Table $table): Table
     {
@@ -62,7 +64,7 @@ class StockBalanceResource extends Resource
             ->defaultGroup('product_category')
             ->defaultSort('product_category')
             ->filters([
-                SelectFilter::make('category')->options(\App\Support\Locales::options(self::CATEGORY_LABELS))
+                SelectFilter::make('category')->options(Locales::options(self::CATEGORY_LABELS))
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null) ? $query->where('products.category', $data['value']) : $query),
                 SelectFilter::make('godown_id')->label(__('Godown'))->options(fn () => Godown::query()->orderBy('code')->pluck('name', 'id')),
                 SelectFilter::make('product_id')->label(__('Product'))->searchable()->options(fn () => Product::query()->orderBy('name')->pluck('name', 'id')),

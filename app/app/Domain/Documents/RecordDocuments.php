@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Documents;
 
 use App\Domain\DailyWages\DailyWages;
+use App\Domain\Production\BatchWorkflow;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Domain\Tenancy\TenantContext;
 use App\Models\Accounts\Expense;
@@ -15,7 +16,10 @@ use App\Models\DailyWages\DailyWageSheet;
 use App\Models\Entity;
 use App\Models\Hr\SalaryVoucher;
 use App\Models\Inventory\Requisition;
+use App\Models\Inventory\StockMovement;
+use App\Models\Inventory\StockMovementItem;
 use App\Models\LoginAccount;
+use App\Models\Masters\Product;
 use App\Models\Procurement\Sauda;
 use App\Models\Production\ProductionBatch;
 use App\Models\Sales\DispatchOrder;
@@ -43,6 +47,7 @@ final class RecordDocuments
         'dispatch' => [DispatchOrder::class, 'Dispatch order', 'sales.view'],
         'requisition' => [Requisition::class, 'Stores issue slip', 'stock.view'],
         'batch' => [ProductionBatch::class, 'Production batch report', 'production.view'],
+        'stock_movement' => [StockMovement::class, 'Stock movement voucher', 'stock.view'],
         'daily_wage' => [DailyWageSheet::class, 'Daily wage slip', 'wages.daily.manage'],
         'quick_bill' => [QuickBill::class, 'Bill', 'sales.view'],
         'salary_voucher' => [SalaryVoucher::class, 'Salary voucher', 'hr.payroll.run'],
@@ -63,6 +68,7 @@ final class RecordDocuments
             'dispatch' => $this->dispatch($record),
             'requisition' => $this->requisition($record),
             'batch' => $this->batch($record),
+            'stock_movement' => $this->stockMovement($record),
             'daily_wage' => $this->dailyWage($record),
             'quick_bill' => $this->quickBill($record),
             'salary_voucher' => $this->salaryVoucher($record),
@@ -284,19 +290,68 @@ final class RecordDocuments
     private function batch(Model $b): array
     {
         /** @var ProductionBatch $b */
-        $b->loadMissing(['paddy', 'supervisor.person']);
+        $b->loadMissing(['paddy', 'supervisor.person', 'operator.person', 'sourceGodown', 'floorGodown']);
         $outturn = (array) ($b->yield_snapshot['outturn'] ?? []);
+        $fields = [['Batch', $b->number], ['Status', ProductionBatch::STATUS_LABELS[$b->status] ?? $b->status], ['Paddy', $b->paddy->name], ['Line', $b->line ?? '—'],
+            ['Opened', $b->opened_at->timezone('Asia/Karachi')->format('d M Y H:i')], ['Closed', $b->closed_at?->timezone('Asia/Karachi')->format('d M Y H:i') ?? '—'],
+            ['Input (kg)', number_format((float) $b->input_kg, 0)], ['Output (kg)', number_format((float) $b->output_kg, 0)]];
+        $notes = array_values(array_filter([$b->notes, $b->loss_note ? 'Loss accepted: '.$b->loss_note : null, $b->reversal_reason ? 'Reversal: '.$b->reversal_reason : null]));
+
+        if ($b->isStaged()) {
+            $sum = app(BatchWorkflow::class)->summary($b);
+            $r = $sum['recovery'];
+            $fields = [['Batch', $b->number], ['Status', ProductionBatch::STATUS_LABELS[$b->status] ?? $b->status], ['Paddy', $b->paddy->name],
+                ['Date', $b->opened_at->timezone('Asia/Karachi')->format('d M Y')], ['Shift', $b->shift ?? '—'], ['Machine / line', trim(($b->machine ?? '').' '.($b->line ?? '')) ?: '—'],
+                ['Paddy from', $b->sourceGodown->name ?? '—'], ['Production floor', $b->floorGodown->name ?? '—'],
+                ['Planned paddy (kg)', number_format((float) $b->planned_kg, 0)], ['Moisture %', $b->moisture_percent ?? '—'],
+                ['Started', $b->started_at?->timezone('Asia/Karachi')->format('d M Y H:i') ?? '—'], ['Ended', $b->ended_at?->timezone('Asia/Karachi')->format('d M Y H:i') ?? '—']];
+            $rows = array_map(fn (array $row) => [$row['product'], Product::CATEGORY_LABELS[$row['category']] ?? $row['category'], number_format((float) $row['kg'], 0), $row['pct']], $sum['rows']);
+            $notes = [...array_map(fn (array $i) => 'Paddy consumed: '.number_format((float) $i['kg'], 0).' kg from '.$i['godown'].($i['lot'] ? ' (lot '.$i['lot'].')' : ''), $sum['inputs']), ...$notes];
+
+            return [
+                'title' => 'PRODUCTION VOUCHER', 'titleUr' => 'پیداواری واؤچر', 'small' => false,
+                'fields' => $fields,
+                'table' => ['columns' => ['Output', 'Category', 'kg', '% of paddy'], 'right' => [2, 3], 'rows' => $rows, 'totals' => [
+                    ['Paddy input', number_format((float) $r['input_kg'], 0).' kg'], ['All outputs', number_format((float) $r['output_kg'], 0).' kg'],
+                    ['Moisture loss', number_format((float) $r['moisture_kg'], 0).' kg ('.$r['moisture_pct'].' %)'],
+                    ['Process loss', number_format((float) $r['process_loss_kg'], 0).' kg ('.$r['process_loss_pct'].' %)'],
+                    ['Rice recovery', $r['rice_pct'].' %'], ['Total recovery', $r['total_recovery_pct'].' %'],
+                ]],
+                'notes' => $notes,
+                'signs' => [['Operator', 'آپریٹر', $b->operator?->person->full_name ?? $b->operator?->username ?? $this->name($b->created_by)],
+                    ['Approved by', 'منظور کنندہ', $this->name($b->approved_by)], ['Posted by (mill manager)', 'مل مینیجر', $this->name($b->posted_by)]],
+            ];
+        }
 
         return [
             'title' => 'PRODUCTION BATCH REPORT', 'titleUr' => 'پیداواری رپورٹ', 'small' => false,
-            'fields' => [['Batch', $b->number], ['Status', $b->status], ['Paddy', $b->paddy->name], ['Line', $b->line ?? '—'],
-                ['Opened', $b->opened_at->timezone('Asia/Karachi')->format('d M Y H:i')], ['Closed', $b->closed_at?->timezone('Asia/Karachi')->format('d M Y H:i') ?? '—'],
-                ['Input (kg)', number_format((float) $b->input_kg, 0)], ['Output (kg)', number_format((float) $b->output_kg, 0)]],
+            'fields' => $fields,
             'table' => $outturn === [] ? null : ['columns' => ['Output', 'kg', 'Share %', 'Standard %', 'Within standard'], 'right' => [1, 2, 3],
                 'rows' => array_map(fn ($row) => [(string) ($row['product'] ?? ''), (string) ($row['kg'] ?? ''), isset($row['bp']) ? number_format(((int) $row['bp']) / 100, 2) : '',
                     isset($row['expected_bp']) ? number_format(((int) $row['expected_bp']) / 100, 2) : '', ($row['out_of_range'] ?? false) ? 'NO' : 'yes'], array_values(array_filter($outturn, 'is_array')))],
-            'notes' => array_values(array_filter([$b->notes])),
+            'notes' => $notes,
             'signs' => [['Supervisor', 'سپروائزر', $b->supervisor?->person->full_name ?? $b->supervisor?->username], ['Checked by (second person)', 'جانچ کنندہ'], ['Mill manager', 'مل مینیجر']],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function stockMovement(Model $m): array
+    {
+        /** @var StockMovement $m */
+        $m->loadMissing(['fromGodown', 'toGodown', 'items.product', 'items.lot']);
+        $rows = $m->items->map(fn (StockMovementItem $i) => [$i->product->name, $i->lot?->number ?? '—', number_format((float) $i->quantity_kg, 0),
+            number_format((float) $i->dispatched_kg, 0), number_format((float) $i->received_kg, 0), number_format((float) bcadd((string) $i->damaged_kg, (string) $i->shortage_kg, 3), 0),
+            $i->discrepancy_status === StockMovementItem::DISCREPANCY_NONE ? '' : str_replace('_', ' ', $i->discrepancy_status)])->values()->all();
+
+        return [
+            'title' => 'STOCK MOVEMENT VOUCHER', 'titleUr' => 'اسٹاک منتقلی واؤچر', 'small' => false,
+            'fields' => [['Number', $m->number], ['Date', $m->movement_date->format('d M Y')], ['Status', StockMovement::STATUS_LABELS[$m->status] ?? $m->status],
+                ['From godown', $m->fromGodown->name], ['To godown', $m->toGodown->name], ['Reason', $m->reason ?? '—'],
+                ['Dispatched', $m->dispatched_at?->timezone('Asia/Karachi')->format('d M Y H:i') ?? '—'], ['Received', $m->received_at?->timezone('Asia/Karachi')->format('d M Y H:i') ?? '—']],
+            'table' => ['columns' => ['Product', 'Lot', 'Asked kg', 'Dispatched kg', 'Received kg', 'Short / damaged kg', 'Discrepancy'], 'right' => [2, 3, 4, 5], 'rows' => $rows],
+            'notes' => array_values(array_filter([$m->remarks, $m->decision_note ? 'Decision: '.$m->decision_note : null])),
+            'signs' => [['Requested by', 'درخواست کنندہ', $this->name($m->created_by)], ['Approved by', 'منظور کنندہ', $this->name($m->approved_by)],
+                ['Dispatched by', 'روانہ کنندہ', $this->name($m->dispatched_by)], ['Received by', 'وصول کنندہ', $this->name($m->received_by)]],
         ];
     }
 

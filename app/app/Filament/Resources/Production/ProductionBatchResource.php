@@ -6,8 +6,10 @@ namespace App\Filament\Resources\Production;
 
 use App\Domain\Inventory\StockLedger;
 use App\Domain\Production\ProductionService;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Inventory\RequisitionResource;
 use App\Filament\Resources\Production\ProductionBatchResource\Pages;
+use App\Filament\Resources\Production\ProductionBatchResource\StagedBatchSections;
 use App\Filament\Support\HidesArchived;
 use App\Filament\Support\PrintButton;
 use App\Filament\Support\Units;
@@ -16,6 +18,7 @@ use App\Models\Masters\Godown;
 use App\Models\Masters\Product;
 use App\Models\Production\ProductionBatch;
 use App\Models\Production\ProductionLog;
+use App\Support\Locales;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -37,9 +40,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ProductionBatchResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
-
     use HidesArchived;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = ProductionBatch::class;
 
@@ -112,7 +114,10 @@ class ProductionBatchResource extends Resource
                 TextColumn::make('number')->searchable(),
                 TextColumn::make('paddy.name')->label(__('Paddy')),
                 TextColumn::make('line')->placeholder('—'),
-                TextColumn::make('status')->badge()->color(fn (string $state) => $state === 'open' ? 'warning' : 'success'),
+                TextColumn::make('status')->badge()->formatStateUsing(fn (string $state) => __(ProductionBatch::STATUS_LABELS[$state] ?? $state))
+                    ->color(fn (string $state) => ProductionBatch::STATUS_COLORS[$state] ?? 'gray'),
+                TextColumn::make('workflow')->label(__('Kind'))->badge()->color('gray')->toggleable()
+                    ->formatStateUsing(fn (string $state) => $state === ProductionBatch::STAGED ? __('Approval and posting') : __('Direct')),
                 TextColumn::make('input_kg')->label(__('Paddy in (maund)'))->alignEnd()->formatStateUsing(fn (string $state) => Units::kgToMaund($state)),
                 TextColumn::make('output_kg')->label(__('Output (maund)'))->alignEnd()->formatStateUsing(fn (string $state) => Units::kgToMaund($state)),
                 TextColumn::make('unaccounted')->label(__('Unaccounted loss'))
@@ -123,7 +128,9 @@ class ProductionBatchResource extends Resource
             ])
             ->defaultSort('opened_at', 'desc')
             ->filters([
-                SelectFilter::make('status')->options(['open' => __('Open'), 'closed' => __('Closed')]),
+                SelectFilter::make('status')->options(Locales::options(ProductionBatch::STATUS_LABELS))->multiple(),
+                SelectFilter::make('workflow')->label(__('Kind'))->options(['direct' => __('Direct'), 'staged' => __('Approval and posting')]),
+                SelectFilter::make('paddy_product_id')->label(__('Paddy'))->options(fn () => Product::query()->where('category', 'paddy')->orderBy('name')->pluck('name', 'id')),
             ])
             ->actions([ViewAction::make(), PrintButton::row('batch')]);
     }
@@ -133,9 +140,19 @@ class ProductionBatchResource extends Resource
         return $infolist->schema([
             Section::make()->columns(4)->schema([
                 TextEntry::make('number'),
-                TextEntry::make('status')->badge()->color(fn (string $state) => $state === 'open' ? 'warning' : 'success'),
+                TextEntry::make('status')->badge()->formatStateUsing(fn (string $state) => __(ProductionBatch::STATUS_LABELS[$state] ?? $state))
+                    ->color(fn (string $state) => ProductionBatch::STATUS_COLORS[$state] ?? 'gray'),
                 TextEntry::make('paddy.name')->label(__('Paddy')),
                 TextEntry::make('line')->placeholder('—'),
+                TextEntry::make('shift')->label(__('Shift'))->placeholder('—')->visible(fn (ProductionBatch $record) => $record->isStaged()),
+                TextEntry::make('machine')->label(__('Machine / line'))->placeholder('—')->visible(fn (ProductionBatch $record) => $record->isStaged()),
+                TextEntry::make('sourceGodown.name')->label(__('Paddy source godown'))->placeholder('—')->visible(fn (ProductionBatch $record) => $record->isStaged()),
+                TextEntry::make('floorGodown.name')->label(__('Production floor'))->placeholder('—')->visible(fn (ProductionBatch $record) => $record->isStaged()),
+                TextEntry::make('operator.username')->label(__('Operator'))->placeholder('—')->visible(fn (ProductionBatch $record) => $record->isStaged()),
+                TextEntry::make('moisture_percent')->label(__('Moisture %'))->placeholder('—')->visible(fn (ProductionBatch $record) => $record->isStaged()),
+                TextEntry::make('decision_note')->label(__('Decision note'))->placeholder('—')->visible(fn (ProductionBatch $record) => filled($record->decision_note)),
+                TextEntry::make('reversal_reason')->label(__('Reversal asked'))->color('danger')->visible(fn (ProductionBatch $record) => filled($record->reversal_reason)),
+                TextEntry::make('loss_note')->label(__('Loss accepted because'))->visible(fn (ProductionBatch $record) => filled($record->loss_note)),
                 TextEntry::make('planned_kg')->label(__('Planned paddy (kg)'))->fontFamily('mono')->placeholder('—'),
                 TextEntry::make('supervisor.username')->label(__('Supervisor'))->placeholder('—'),
                 TextEntry::make('opened_at')->label(__('Started'))->dateTime('d M Y H:i'),
@@ -143,14 +160,15 @@ class ProductionBatchResource extends Resource
                 TextEntry::make('input_kg')->label(__('Paddy in (kg)'))->fontFamily('mono'),
                 TextEntry::make('output_kg')->label(__('Output (kg)'))->fontFamily('mono'),
             ]),
-            Section::make(__('Input and outputs'))->description(__('Paddy fed = all outputs + processing loss. Recovery = output ÷ paddy fed × 100.'))->columns(4)->schema([
+            ...StagedBatchSections::make(),
+            Section::make(__('Input and outputs'))->visible(fn (ProductionBatch $record) => ! $record->isStaged() || $record->isFinal() || $record->status === ProductionBatch::REVERSED)->description(__('Paddy fed = all outputs + processing loss. Recovery = output ÷ paddy fed × 100.'))->columns(4)->schema([
                 TextEntry::make('rec_input')->label(__('Paddy fed (kg)'))->fontFamily('mono')->state(fn (ProductionBatch $record) => app(ProductionService::class)->reconciliation($record)['input_kg']),
                 TextEntry::make('rec_output')->label(__('All outputs (kg)'))->fontFamily('mono')->state(fn (ProductionBatch $record) => app(ProductionService::class)->reconciliation($record)['output_kg']),
                 TextEntry::make('rec_loss')->label(__('Processing loss (kg)'))->fontFamily('mono')->weight('bold')
                     ->state(fn (ProductionBatch $record) => app(ProductionService::class)->reconciliation($record)['loss_kg']),
                 TextEntry::make('rec_loss_pct')->label(__('Processing loss'))->state(fn (ProductionBatch $record) => app(ProductionService::class)->reconciliation($record)['loss_percent']),
             ]),
-            Section::make(fn (ProductionBatch $record) => $record->isOpen() ? 'Yield so far' : 'Yield (frozen at close)')->schema([
+            Section::make(fn (ProductionBatch $record) => $record->isOpen() ? 'Yield so far' : 'Yield (frozen at close)')->visible(fn (ProductionBatch $record) => ! $record->isStaged() || $record->isFinal())->schema([
                 TextEntry::make('unaccounted')->label(__('Unaccounted (input − all outputs)'))
                     ->state(fn (ProductionBatch $record) => self::yieldOf($record)['unaccounted_kg'].' kg ('.Units::bpToPercent((int) self::yieldOf($record)['unaccounted_bp']).')'),
                 RepeatableEntry::make('outturn')->hiddenLabel()->columns(5)
@@ -165,7 +183,7 @@ class ProductionBatchResource extends Resource
                             ->color(fn ($state) => $state ? 'danger' : 'success'),
                     ]),
             ]),
-            Section::make(__('Production logs'))->schema([
+            Section::make(__('Production logs'))->visible(fn (ProductionBatch $record) => ! $record->isStaged() || $record->isFinal() || $record->status === ProductionBatch::REVERSED)->schema([
                 RepeatableEntry::make('logs')->hiddenLabel()->columns(6)->schema([
                     TextEntry::make('period_start')->label(__('Period'))->dateTime('d M H:i')
                         ->suffix(fn (ProductionLog $record) => ' – '.$record->period_end->format('H:i')),
@@ -193,6 +211,7 @@ class ProductionBatchResource extends Resource
         return [
             'index' => Pages\ListProductionBatches::route('/'),
             'create' => Pages\CreateProductionBatch::route('/open'),
+            'plan' => Pages\PlanProductionBatch::route('/plan'),
             'view' => Pages\ViewProductionBatch::route('/{record}'),
         ];
     }

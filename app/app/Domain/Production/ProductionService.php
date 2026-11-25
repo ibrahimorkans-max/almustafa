@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class ProductionService
 {
-    public const OUTPUT_CATEGORIES = ['rice', 'by_product'];
+    public const OUTPUT_CATEGORIES = Product::OUTPUT_CATEGORIES;
 
     public function __construct(
         private readonly StockLedger $stock,
@@ -133,7 +133,7 @@ final class ProductionService
     ): ProductionLog {
         $this->require('production.log');
         if (! in_array($product->category, self::OUTPUT_CATEGORIES, true)) {
-            throw new BusinessRuleViolation("{$product->name} is not rice or a by-product.");
+            throw new BusinessRuleViolation("{$product->name} is not rice or a by-product (or waste).");
         }
 
         return $this->append($batch, ProductionLog::OUTPUT, $product, $godown, $quantityKg, $periodStart, $periodEnd, $note, null, $id);
@@ -212,8 +212,7 @@ final class ProductionService
                 throw new BusinessRuleViolation('This log was already corrected.');
             }
 
-            $ledger = $log->stock_ledger_id ? StockEntry::query()->find($log->stock_ledger_id) : null;
-            $reversal = $ledger ? $this->stock->reverse($ledger, $reason) : null;
+            $reversal = $this->reverseLedgerOf($log, $reason);
 
             $correction = ProductionLog::query()->create([
                 'batch_id' => $batch->id,
@@ -294,7 +293,90 @@ final class ProductionService
         return $net;
     }
 
+    // ------------------------------------------------------------------ staged batches (BatchWorkflow)
+
+    /**
+     * Posting a staged batch: one line becomes a production log and its stock ledger rows. The caller holds
+     * the batch lock and has checked the batch may be posted.
+     */
+    public function bookStaged(ProductionBatch $batch, string $kind, Product $product, Godown $godown, string $quantityKg, CarbonInterface $start, CarbonInterface $end, ?string $note, ?string $lotId): ProductionLog
+    {
+        if ($kind === ProductionLog::OUTPUT && ! in_array($product->category, self::OUTPUT_CATEGORIES, true)) {
+            throw new BusinessRuleViolation("{$product->name} is not rice or a by-product (or waste).");
+        }
+
+        return $this->append($batch, $kind, $product, $godown, $quantityKg, $start, $end, $note, null, null, $lotId, true);
+    }
+
+    /**
+     * Undoes every log of a posted batch with opposite stock ledger rows (outputs first, so a product
+     * already sold or moved stops the reversal and nothing changes). The original rows stay.
+     *
+     * @return int logs reversed
+     */
+    public function reverseAll(ProductionBatch $batch, string $reason): int
+    {
+        $reversed = ProductionLog::query()->where('batch_id', $batch->id)->whereNotNull('reverses_id')->pluck('reverses_id')->all();
+        $logs = ProductionLog::query()->where('batch_id', $batch->id)->whereNull('reverses_id')->whereNotIn('id', $reversed)
+            ->orderByRaw("CASE WHEN kind = 'output' THEN 0 ELSE 1 END")->orderBy('created_at')->get();
+        foreach ($logs as $log) {
+            $ledger = $this->reverseLedgerOf($log, $reason);
+            ProductionLog::query()->create([
+                'batch_id' => $batch->id, 'kind' => $log->kind, 'product_id' => $log->product_id, 'godown_id' => $log->godown_id,
+                'quantity_kg' => $log->quantity_kg, 'period_start' => $log->period_start, 'period_end' => $log->period_end,
+                'reverses_id' => $log->id, 'stock_ledger_id' => $ledger?->id, 'note' => $reason, 'device_id' => $this->actor->deviceId(), 'created_at' => now(),
+            ]);
+        }
+        $this->projectTotals($batch);
+
+        return $logs->count();
+    }
+
+    /**
+     * Freezes the yield of a staged batch at posting and values its outputs (as closing a direct batch does).
+     *
+     * @param  array<string, mixed>  $extra  moisture loss and the like, kept with the snapshot
+     * @param  array<string, string>  $untrackedOutputs  product id => kg weighed but not kept in stock
+     */
+    public function freeze(ProductionBatch $batch, array $extra = [], array $untrackedOutputs = []): void
+    {
+        $this->projectTotals($batch);
+        $snapshot = $this->snapshot($batch, $untrackedOutputs) + $extra;
+        $batch->forceFill(['yield_snapshot' => $snapshot, 'closed_at' => now()])->save();
+        $this->raiseYieldAlerts($batch, $snapshot);
+        $this->valuation->recordBatch($batch, $this->netQuantities($batch));
+    }
+
+    /** The yield a staged batch would have if posted now (lines, not yet logs). */
+    public function previewYield(ProductionBatch $batch, string $inputKg, array $outputs): array
+    {
+        $standards = OutturnStandard::query()
+            ->where('paddy_product_id', $batch->paddy_product_id)->where('status', 'active')->get()
+            ->mapWithKeys(fn (OutturnStandard $s) => [$s->output_product_id => ['expected_bp' => $s->expected_bp, 'tolerance_bp' => $s->tolerance_bp]])
+            ->all();
+
+        return $this->yield->calculate($inputKg, $outputs, $standards);
+    }
+
     // ------------------------------------------------------------------ internals
+
+    /** Opposite rows for every stock ledger row a log made; the first one is returned. */
+    private function reverseLedgerOf(ProductionLog $log, string $reason): ?StockEntry
+    {
+        $first = null;
+        $done = StockEntry::query()->whereNotNull('reverses_id')->where('source_type', 'production_log')->where('source_id', $log->id)->pluck('reverses_id')->all();
+        $rows = StockEntry::query()->where('source_type', 'production_log')->where('source_id', $log->id)->whereNull('reverses_id')
+            ->whereNotIn('id', $done)->orderBy('created_at')->get();
+        if ($rows->isEmpty() && $log->stock_ledger_id) {
+            $rows = StockEntry::query()->whereKey($log->stock_ledger_id)->get();
+        }
+        foreach ($rows as $row) {
+            $reversal = $this->stock->reverse($row, $reason);
+            $first ??= $reversal;
+        }
+
+        return $first;
+    }
 
     private function append(
         ProductionBatch $batch,
@@ -307,6 +389,8 @@ final class ProductionService
         ?string $note,
         ?string $requisitionId,
         ?string $id,
+        ?string $lotId = null,
+        bool $posting = false,
     ): ProductionLog {
         if (! preg_match('/^\d{1,12}(\.\d{1,3})?$/', $quantityKg)) {
             throw new BusinessRuleViolation('Quantity must be a positive weight in kg.');
@@ -319,9 +403,11 @@ final class ProductionService
             throw new BusinessRuleViolation('The period must end after it starts.');
         }
 
-        return DB::transaction(function () use ($batch, $kind, $product, $godown, $quantity, $periodStart, $periodEnd, $note, $requisitionId, $id): ProductionLog {
+        return DB::transaction(function () use ($batch, $kind, $product, $godown, $quantity, $periodStart, $periodEnd, $note, $requisitionId, $id, $lotId, $posting): ProductionLog {
             $batch = $this->lockBatch($batch);
-            $this->assertOpen($batch);
+            if (! $posting) {
+                $this->assertOpen($batch);
+            }
             if ($periodStart->lessThan($batch->opened_at->copy()->subDay())) {
                 throw new BusinessRuleViolation('The period starts well before the batch was opened.');
             }
@@ -344,15 +430,12 @@ final class ProductionService
             }
             $log->id ??= $log->newUniqueId();
 
-            $entry = $this->stock->post(
-                $product,
-                $godown,
-                $kind === ProductionLog::INPUT ? Weight::zero()->minus($quantity) : $quantity,
-                $kind === ProductionLog::INPUT ? StockEntry::PRODUCTION_ISSUE : StockEntry::PRODUCTION_OUTPUT,
-                ['source_type' => 'production_log', 'source_id' => $log->id, 'batch_id' => $batch->id, 'note' => $batch->number],
-                $periodEnd,
-            );
-            $log->stock_ledger_id = $entry->id;
+            $context = ['source_type' => 'production_log', 'source_id' => $log->id, 'batch_id' => $batch->id, 'note' => $batch->number];
+            // Paddy is taken from its lots (the one named, or the oldest first), so the batch knows which receipts it milled.
+            $entries = $kind === ProductionLog::INPUT
+                ? $this->stock->postFromLots($product, $godown, $quantity, StockEntry::PRODUCTION_ISSUE, $context, $periodEnd, $lotId)
+                : [$this->stock->post($product, $godown, $quantity, StockEntry::PRODUCTION_OUTPUT, $context, $periodEnd)];
+            $log->stock_ledger_id = $entries[0]->id;
             $log->save();
             $this->projectTotals($batch);
 
@@ -370,9 +453,13 @@ final class ProductionService
     }
 
     /** @return array<string, mixed> */
-    private function snapshot(ProductionBatch $batch): array
+    private function snapshot(ProductionBatch $batch, array $extraOutputs = []): array
     {
         $net = $this->netQuantities($batch);
+        // Outputs weighed but not kept in stock (waste that is not tracked) still count in the yield.
+        foreach ($extraOutputs as $productId => $kg) {
+            $net['output'][$productId] = bcadd($net['output'][$productId] ?? '0', (string) $kg, 3);
+        }
         $standards = OutturnStandard::query()
             ->where('paddy_product_id', $batch->paddy_product_id)->where('status', 'active')->get()
             ->mapWithKeys(fn (OutturnStandard $s) => [$s->output_product_id => ['expected_bp' => $s->expected_bp, 'tolerance_bp' => $s->tolerance_bp]])

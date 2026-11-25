@@ -24,6 +24,7 @@ use Illuminate\Validation\Rule;
  * @property bool $is_stock_item
  * @property string $status
  * @property int|null $valuation_paise_per_kg
+ * @property string|null $default_godown_id where its production output goes unless changed
  * @property-read TaxRate|null $taxRate
  * @property-read Brand|null $brand
  */
@@ -31,13 +32,29 @@ class Product extends MasterModel
 {
     public const SYNC_TYPE = 'product';
 
-    public const CATEGORIES = ['paddy', 'rice', 'by_product', 'packing', 'consumable', 'other'];
+    /**
+     * What a product is. The recovery of a batch is worked out from these: rice = finished goods,
+     * by_product = by-products (bran, husk, broken …), recoverable_waste = waste that is kept and sold
+     * (dust, chaff), waste = waste with no value. Any number of products may be added in each.
+     */
+    public const CATEGORIES = ['paddy', 'rice', 'by_product', 'recoverable_waste', 'waste', 'packing', 'consumable', 'other'];
+
+    /** What a milling batch may produce. */
+    public const OUTPUT_CATEGORIES = ['rice', 'by_product', 'recoverable_waste', 'waste'];
+
+    public const WASTE_CATEGORIES = ['recoverable_waste', 'waste'];
+
+    public const CATEGORY_LABELS = [
+        'paddy' => 'Paddy', 'rice' => 'Rice (finished goods)', 'by_product' => 'By-product (bran, husk, broken, short green)',
+        'recoverable_waste' => 'Recoverable waste (dust, chaff)', 'waste' => 'Non-recoverable waste', 'packing' => 'Packing material',
+        'consumable' => 'Consumable', 'other' => 'Other',
+    ];
 
     public const SALE_UNITS = ['kg', 'maund', 'quintal', 'ton', 'bag'];
 
     protected $fillable = [
         'code', 'name', 'category', 'variety', 'pct_code', 'tax_rate_id', 'brand_id',
-        'sale_unit', 'bag_weight_kg', 'is_stock_item', 'status', 'valuation_paise_per_kg', 'paddy_variety_id',
+        'sale_unit', 'bag_weight_kg', 'is_stock_item', 'status', 'valuation_paise_per_kg', 'paddy_variety_id', 'default_godown_id',
     ];
 
     /** @var array<string, mixed> */
@@ -66,6 +83,12 @@ class Product extends MasterModel
         return $this->belongsTo(Brand::class);
     }
 
+    /** @return BelongsTo<Godown, $this> */
+    public function defaultGodown(): BelongsTo
+    {
+        return $this->belongsTo(Godown::class, 'default_godown_id');
+    }
+
     /** @return BelongsTo<PaddyVariety, $this> the variety of a paddy product */
     public function paddyVariety(): BelongsTo
     {
@@ -88,6 +111,7 @@ class Product extends MasterModel
             'bag_weight_kg' => ['nullable', 'required_if:sale_unit,bag', 'regex:/^\d{1,6}(\.\d{1,3})?$/'],
             'is_stock_item' => ['sometimes', 'boolean'],
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
+            'default_godown_id' => ['nullable', 'uuid', Rule::exists('godowns', 'id')->where('entity_id', $entity)],
         ];
     }
 
@@ -95,7 +119,7 @@ class Product extends MasterModel
     {
         return [
             'code', 'name', 'category', 'variety', 'pct_code', 'tax_rate_id', 'brand_id',
-            'sale_unit', 'bag_weight_kg', 'is_stock_item', 'status',
+            'sale_unit', 'bag_weight_kg', 'is_stock_item', 'status', 'default_godown_id',
         ];
     }
 

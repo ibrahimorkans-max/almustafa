@@ -256,7 +256,7 @@ class Login extends BaseLogin
             $this->data['latitude'] ?? null, $this->data['longitude'] ?? null, $this->data['accuracy'] ?? null);
         // From a network the login may not use (let through only when it can be proven): held until it is.
         $network = app(NewNetwork::class);
-        if (! $network->allowed($account, request()->ip())) {
+        if (! $network->allowed($account, request()->ip(), $session->device_id)) {
             $network->hold($session);
         }
 

@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $source_id
  * @property string|null $batch_id
  * @property string|null $reverses_id
+ * @property string|null $lot_id the paddy lot this quantity belongs to
  * @property string|null $note
  * @property string|null $created_by
  * @property Carbon $occurred_at
@@ -60,11 +61,18 @@ class StockEntry extends Model
     /** Stock in hand on the day the mill started, brought from its paper stock register. */
     public const OPENING = 'opening';
 
+    /** How each movement is called on screens and in the stock ledger report. */
+    public const MOVEMENT_LABELS = [
+        self::RECEIPT => 'Purchase receiving', self::TRANSFER_OUT => 'Godown transfer out', self::TRANSFER_IN => 'Godown transfer in',
+        self::PRODUCTION_ISSUE => 'Production consumption', self::PRODUCTION_OUTPUT => 'Production output', self::DISPATCH => 'Sales dispatch',
+        self::ADJUSTMENT => 'Stock adjustment', self::REVERSAL => 'Reversal', self::OPENING => 'Opening stock',
+    ];
+
     protected $table = 'stock_ledger';
 
     protected $fillable = [
         'entity_id', 'product_id', 'godown_id', 'quantity_kg', 'movement', 'source_type', 'source_id',
-        'batch_id', 'reverses_id', 'note', 'occurred_at', 'created_at',
+        'batch_id', 'reverses_id', 'note', 'occurred_at', 'created_at', 'lot_id',
     ];
 
     protected function casts(): array
@@ -82,5 +90,11 @@ class StockEntry extends Model
     public function godown(): BelongsTo
     {
         return $this->belongsTo(Godown::class);
+    }
+
+    /** @return BelongsTo<PaddyLot, $this> */
+    public function lot(): BelongsTo
+    {
+        return $this->belongsTo(PaddyLot::class, 'lot_id');
     }
 }

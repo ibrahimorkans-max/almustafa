@@ -80,7 +80,7 @@ final class MasterCodes
         }
         if ($record instanceof Product) {
             return match ((string) $record->getAttribute('category')) {
-                'paddy' => 'PADDY', 'rice' => 'RICE', 'by_product' => 'BYP', 'packing' => 'PACK', 'consumable' => 'CONS', default => 'GEN',
+                'paddy' => 'PADDY', 'rice' => 'RICE', 'by_product' => 'BYP', 'recoverable_waste' => 'RWST', 'waste' => 'WASTE', 'packing' => 'PACK', 'consumable' => 'CONS', default => 'GEN',
             };
         }
         $first = strtok(trim((string) $record->getAttribute('name')), " \t-_/&.,") ?: '';

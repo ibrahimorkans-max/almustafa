@@ -446,6 +446,257 @@ paths:
         '200': { description: 'The PDF', content: { application/pdf: { schema: { type: string, format: binary } } } }
         '403': { description: 'Someone else''s document, without hr.documents.generate' }
         '404': { description: 'No such document' }
+  /godowns:
+    get:
+      summary: Godowns of the mill (needs stock.view or master.view); the system "In transit" godown is left out
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      responses:
+        '200': { description: 'id, code, name, type, location, description, responsible_person, contact_number, capacity_kg, allowed_categories, status' }
+        '403': { description: 'No stock.view or master.view' }
+    post:
+      summary: Create a godown (needs master.manage); type is one of the mill's godown types
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, type]
+              properties:
+                code: { type: string, maxLength: 20 }
+                name: { type: string, maxLength: 120 }
+                type: { type: string }
+                capacity_kg: { type: string }
+                address: { type: string }
+                description: { type: string }
+                responsible_person: { type: string }
+                contact_number: { type: string }
+                allowed_categories: { type: array, items: { type: string } }
+                status: { type: string, enum: [active, inactive] }
+      responses:
+        '201': { description: 'Created' }
+        '422': { description: 'Invalid or duplicate code' }
+  /godowns/{godown}/stock:
+    get:
+      summary: One godown's stock per product — on hand, reserved by approved transfers, available, on the way here, and paddy lots
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: godown, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'godown and data rows: product, category, on_hand_kg, reserved_kg, available_kg, in_transit_to_kg, lots' }
+        '403': { description: 'No stock.view' }
+  /inventory/godown-stock:
+    get:
+      summary: Stock per product and godown (filter godown_id, product_id)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: godown_id, in: query, schema: { type: string, format: uuid } }
+        - { name: product_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Rows as in /godowns/{godown}/stock' }
+  /inventory/ledger:
+    get:
+      summary: The stock ledger, newest first, paginated (filters from, to, product_id, godown_id, movement, batch_id, lot_id, supplier_id, reference, per_page)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: product_id, in: query, schema: { type: string, format: uuid } }
+        - { name: godown_id, in: query, schema: { type: string, format: uuid } }
+        - { name: movement, in: query, schema: { type: string, enum: [receipt, opening, transfer_out, transfer_in, production_issue, production_output, dispatch, adjustment, reversal] } }
+        - { name: batch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: lot_id, in: query, schema: { type: string, format: uuid } }
+        - { name: supplier_id, in: query, schema: { type: string, format: uuid } }
+        - { name: reference, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 'data rows (date, type, reference, product, lot, godown, stock_in_kg, stock_out_kg, batch_id, reverses_id) and meta' }
+  /paddy-receivings:
+    post:
+      summary: Receive paddy into a godown (a paddy stock entry, posted at once) — makes a new paddy lot (needs stock.adjust)
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, godown_id, gross_kg]
+              properties:
+                product_id: { type: string, format: uuid }
+                godown_id: { type: string, format: uuid }
+                entry_date: { type: string, format: date }
+                party_id: { type: string, format: uuid }
+                party_name: { type: string }
+                gate_entry_id: { type: string, format: uuid }
+                sauda_id: { type: string, format: uuid }
+                registration_no: { type: string }
+                bag_count: { type: integer }
+                gross_kg: { type: string }
+                tare_kg: { type: string }
+                rate_paise_per_maund: { type: integer }
+                remarks: { type: string }
+      responses:
+        '201': { description: 'id, number, accepted_kg, lot, lot_id' }
+        '422': { description: 'Not a paddy, inactive godown, token already booked …' }
+  /stock-movements:
+    get:
+      summary: Stock movements between godowns, newest first (filter status, godown_id)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: status, in: query, schema: { type: string, enum: [draft, pending_approval, approved, dispatched, partially_received, received, rejected, cancelled] } }
+        - { name: godown_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'data and meta' }
+    post:
+      summary: Create a stock movement with one or more products (needs requisition.create); submit=true sends it for approval
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from_godown_id, to_godown_id, items]
+              properties:
+                from_godown_id: { type: string, format: uuid }
+                to_godown_id: { type: string, format: uuid }
+                movement_date: { type: string, format: date }
+                reason: { type: string }
+                remarks: { type: string }
+                submit: { type: boolean }
+                items: { type: array, items: { type: object, required: [product_id, quantity_kg], properties: { product_id: { type: string, format: uuid }, quantity_kg: { type: string }, lot_id: { type: string, format: uuid }, note: { type: string } } } }
+      responses:
+        '201': { description: 'The movement' }
+        '422': { description: 'Same godown, not enough available stock, product not allowed in the destination …' }
+  /stock-movements/{movement}:
+    get:
+      summary: One stock movement with its items (asked, dispatched, received, damaged, short, on the road, discrepancy)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: movement, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The movement' }
+  /stock-movements/{movement}/{action}:
+    post:
+      summary: A step of the movement — submit, approve, reject (note), dispatch (quantities by item id), receive (items by id with received_kg, damaged_kg), close (note; the rest is short), cancel (note)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: movement, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [submit, approve, reject, dispatch, receive, close, cancel] } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string }
+                quantities: { type: object, additionalProperties: { type: string } }
+                items: { type: object, additionalProperties: { type: object, properties: { received_kg: { type: string }, damaged_kg: { type: string } } } }
+      responses:
+        '200': { description: 'The movement after the step' }
+        '422': { description: 'Not allowed in this state, own approval, not enough stock …' }
+  /stock-movement-items/{item}/resolve:
+    post:
+      summary: Resolve the damaged and short quantity of an item held in transit — write_off, return (to the source) or accept (into the destination); needs requisition.approve, not the receiver
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: item, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, note]
+              properties:
+                action: { type: string, enum: [write_off, return, accept] }
+                note: { type: string, minLength: 5 }
+      responses:
+        '200': { description: 'id and discrepancy_status' }
+        '422': { description: 'No open discrepancy, or the receiver resolving it' }
+  /production/batches:
+    get:
+      summary: Production batches, newest first (filter status, workflow)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: workflow, in: query, schema: { type: string, enum: [direct, staged] } }
+      responses:
+        '200': { description: 'data and meta' }
+        '403': { description: 'No production.view' }
+    post:
+      summary: Plan a batch with approval and posting (needs production.log); submit=true sends it for approval
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paddy_product_id, source_godown_id, planned_kg]
+              properties:
+                paddy_product_id: { type: string, format: uuid }
+                source_godown_id: { type: string, format: uuid }
+                floor_godown_id: { type: string, format: uuid }
+                planned_kg: { type: string }
+                opened_at: { type: string, format: date-time }
+                line: { type: string }
+                shift: { type: string }
+                machine: { type: string }
+                operator_login_account_id: { type: string, format: uuid }
+                supervisor_login_account_id: { type: string, format: uuid }
+                moisture_percent: { type: number }
+                notes: { type: string }
+                submit: { type: boolean }
+      responses:
+        '201': { description: 'The batch' }
+        '422': { description: 'Not a paddy, inactive godown …' }
+  /production/batches/{batch}:
+    get:
+      summary: One batch with its lines, weight account (recovery), lots milled and — with production.cost.view — its costing
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: batch, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The batch' }
+  /production/batches/{batch}/{action}:
+    post:
+      summary: A step — submit, approve, reject, start, complete, reopen, post (loss_note when the loss is above the limit), reverse (ask, note), approve-reversal, cancel (note); or replace lines — inputs, outputs, moisture, costs ({"rows":[…]})
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: batch, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [submit, approve, reject, start, complete, reopen, post, reverse, approve-reversal, cancel, inputs, outputs, moisture, costs] } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string }
+                loss_note: { type: string }
+                rows: { type: array, items: { type: object, properties: { product_id: { type: string, format: uuid }, godown_id: { type: string, format: uuid }, lot_id: { type: string, format: uuid }, quantity_kg: { type: string }, grade: { type: string }, quality_remarks: { type: string }, kind: { type: string }, amount_paise: { type: integer }, note: { type: string } } } }
+      responses:
+        '200': { description: 'The batch after the step' }
+        '422': { description: 'Wrong state, own approval, posted twice, not enough paddy, loss above the limit without a reason …' }
+  /production/reports/recovery:
+    get:
+      summary: Batches closed or posted in the period with their weight account and recovery percentages (filters from, to, godown_id, product_id, supplier_id, batch_id)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: 'data rows' }
+  /production/reports/summary:
+    get:
+      summary: Production figures for the period — KPIs, production by product, stock by godown (same filters)
+      parameters:
+        - { $ref: '#/components/parameters/DeviceId' }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: 'filters, kpis, by_product, godown_stock' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }

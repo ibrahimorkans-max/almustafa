@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Domain\Audit\AuditLogger;
 use App\Domain\Auth\AuthContextBinder;
 use App\Domain\Auth\IpAllowlistPolicy;
+use App\Domain\Auth\NetworkTrust;
 use App\Domain\Auth\NewNetwork;
 use App\Domain\Auth\SessionService;
 use App\Domain\Saas\CustomerAccess;
@@ -99,10 +101,28 @@ final class EnsureWebAuthSession
                     return redirect()->route(self::NEW_NETWORK_ROUTE);
                 }
             }
-        } elseif (! $this->ipAllowlist->allows($account, $request->ip())) {
-            $this->sessions->revoke($session, 'ip_not_allowed');
+        } elseif ($request->ip() !== $session->ip) {
+            // The IP changed during the session (router restart, Wi-Fi → 4G …).
+            $trust = app(NetworkTrust::class);
+            if ($trust->allows($account, $request->ip(), $session->device_id)) {
+                $this->tenant->runAsSystem(fn () => AuthSession::query()->withoutGlobalScopes()->whereKey($session->id)->toBase()->update(['ip' => $request->ip()]));
+                app(AuditLogger::class)->record('auth.session.ip_changed', $account, meta: ['session_id' => $session->id, 'from' => $session->ip, 'to' => $request->ip(),
+                    'why' => $trust->reason($account, $request->ip(), $session->device_id)]);
+            } elseif (app(NewNetwork::class)->possible($account)) {
+                // Not ended: held on "Verify this sign-in" until the person proves it, then the work goes on.
+                $this->tenant->runAsSystem(fn () => AuthSession::query()->withoutGlobalScopes()->whereKey($session->id)->toBase()
+                    ->update(['ip' => $request->ip(), 'code_proven_at' => null]));
+                $session->forceFill(['ip' => $request->ip(), 'code_proven_at' => null]);
+                app(NewNetwork::class)->hold($session);
+                if (! $request->is('livewire/*')) {
+                    return redirect()->route(self::NEW_NETWORK_ROUTE);
+                }
+                $request->attributes->set(NewNetwork::HELD, true);
+            } else {
+                $this->sessions->revoke($session, 'ip_not_allowed');
 
-            return $this->endSession($request, null, 'ip_not_allowed');
+                return $this->endSession($request, null, 'ip_not_allowed');
+            }
         }
 
         // "Only inside the mill": the session's own last position (reported by the page every few minutes)

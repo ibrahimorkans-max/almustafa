@@ -89,7 +89,8 @@ final class ApiTokenGuard
 
         $this->binder->bind($account, $session, $device->id, $account->isOwner() ? $working : null);
 
-        if (! $this->ipAllowlist->allows($account, $request->ip())) {
+        // An approved phone keeps working when its mobile network changes IP (NetworkTrust).
+        if (! app(NetworkTrust::class)->allows($account, $request->ip(), $device->id)) {
             return null;
         }
 

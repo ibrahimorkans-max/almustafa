@@ -80,12 +80,21 @@ final class FeatureHowTo
         'RequisitionResource' => [
             'how' => 'Stock leaves a godown only through an approved requisition: either to a production batch for milling, or to another godown (godown-to-godown transfer).',
             'steps' => ['Press "New requisition", choose the product, quantity and the godown it comes from.', 'Choose where it goes: a production batch, or another godown (transfer).', 'After approval the store issues it; the stock moves in both godowns.'],
-            'words' => 'transfer, godown to godown, move stock, stock transfer, issue, store',
+            'words' => 'requisition, godown to godown, move stock, issue to production, issue, store',
         ],
         'ProductionBatchResource' => [
-            'how' => 'One milling run: the paddy fed in and the rice and by-products that came out. Weights can be worked out from the scale: weight on the scale − bags × bardana per bag − other deduction = net weight. The loss and outturn % are worked out for you.',
-            'steps' => ['Press "New production batch" and pick the paddy variety.', 'Add the paddy input: godown, bags, weight on the scale, bardana per bag and any other deduction; the net weight fills itself.', 'When milling ends, add each output (head rice, broken, bran, husk …) the same way.', 'Close the batch: the outturn is compared with the standard and an alert is raised if it is low.'],
-            'words' => 'milling batch outturn paddy to rice bardana deduction',
+            'how' => 'A batch can be run two ways. "Plan a batch" (approval and posting): the operator plans it, an approver approves it, the operator enters the paddy consumed (godown and lot), every product that came off the line (any number of rows, each into its default godown) and the moisture lost; nothing moves in stock until an approver posts the completed batch, which consumes the paddy and adds every output at once. Process loss = paddy − all outputs − moisture; it never becomes stock, and a loss above the limit needs the approver\'s reason. A posted batch is undone only by a reversal approved by a second person. "Create batch" (direct) still moves stock as each log is entered.',
+            'steps' => [
+                'Press "Plan a batch": choose the date, shift, paddy, source godown (and production floor), planned kg, machine and operator, then "Save and send for approval".',
+                'The approver opens the batch and presses "Approve batch"; then press "Start production".',
+                'If the floor is a separate place, press "Move paddy to the floor" to make a stock transfer.',
+                'Press "Paddy consumed" and enter the godown, lot (optional) and actual kg.',
+                'Press "Production output", add a row for each product (rice, short green, broken, bran, husk, dust …) with its kg; the totals, percentages and difference show below.',
+                'Press "Moisture loss" if drying loss was measured, and "Batch costs" for labour, electricity and the like.',
+                'Press "Production complete"; an approver checks the weight account and presses "Post to stock".',
+                'To undo a posted batch press "Ask to reverse" with the reason; another approver presses "Approve reversal".',
+            ],
+            'words' => 'milling batch, production batch, outturn, paddy to rice, post batch, recovery, process loss, moisture loss, reverse batch',
         ],
         // ── Sales & dispatch ──────────────────────────────────────────────────
         'QuickBillResource' => [
@@ -194,8 +203,14 @@ final class FeatureHowTo
             'steps' => ['Press "New party" and type name, type, phone and CNIC.', 'Set a credit limit and opening balance if any.'],
         ],
         'GodownResource' => [
-            'how' => 'The godowns and silos where stock is kept. Each stock movement names its godown.',
-            'steps' => ['Press "New godown", type its name and what it holds.'],
+            'how' => 'Every stock movement names its godown. A godown has a type from the mill\'s own list, a location, a responsible person with a contact number, a capacity, and optionally the kinds of product it may hold (a rice godown can refuse bran). Press "Stock" on a godown to see what it holds now. The "In transit" godown is the system\'s and cannot be edited.',
+            'steps' => [
+                'Press "New godown", type its code and name and choose its type.',
+                'Fill in the location, description, responsible person, contact number and capacity.',
+                'Under "Allowed products" tick the kinds it may hold, or leave all empty for any product.',
+                'Set a godown Inactive to stop using it; its history stays.',
+            ],
+            'words' => 'godown, warehouse, silo, production floor, add godown, godown capacity',
         ],
         // ── Administration & security ─────────────────────────────────────────
         'LoginAccountResource' => [
@@ -627,11 +642,14 @@ final class FeatureHowTo
             'words' => 'work category, daily rate',
         ],
         'ProductResource' => [
-            'how' => 'Everything the mill buys, makes and sells: paddy, rice, broken, bran, husk, bags. Each with its unit and category.',
+            'how' => 'Everything the mill buys, makes and sells: paddy, rice, short green, broken, bran, husk, dust, bags … New products are added here, never in code. The category decides how a batch counts it: rice (finished goods), by-product, recoverable waste or non-recoverable waste. A product that comes off the mill line can have a default destination godown, which the batch fills in for it.',
             'steps' => [
-                'Add a product: code, name, category and unit (kg or maund).',
+                'Add a product: code, name, category and unit (kg, maund, bag …).',
+                'Leave "Track stock" on for anything kept in a godown.',
+                'For rice, by-products and waste choose the default destination godown.',
+                'Accounts may set the value per kg of by-products and waste, used for production costing.',
             ],
-            'words' => 'product, item',
+            'words' => 'product, item, add product, short green, by-product, waste product, default godown',
         ],
         'PaddyVarietyResource' => [
             'how' => 'The paddy varieties the mill buys (1121, Super Basmati, 386 …). Lab tests and outturn standards are set per variety.',
@@ -1020,6 +1038,69 @@ final class FeatureHowTo
                 'Press "Set modes" on a company or mill, or "Lab features" for its lab options.',
             ],
             'words' => 'weighment modes, lab first, weigh first',
+        ],
+        // ── Production, godowns and stock movement ──
+        'ProductionDashboardPage' => [
+            'how' => 'Every figure is read from the stock ledger and the batches, for the dates and filters chosen at the top: paddy received, paddy in the godowns now, paddy consumed, rice, short green, by-products and waste produced, the average rice recovery, and how many batches are still waiting. The charts show daily paddy consumed against rice made, the recovery and waste trend, production by product, stock by godown and batch against batch.',
+            'steps' => [
+                'Open Production dashboard.',
+                'Choose the dates; optionally a godown, a product, a batch or a supplier.',
+                'Read the cards and charts; they change as soon as a filter changes.',
+                'For the figures on paper, open All reports and run a production report.',
+            ],
+            'words' => 'production dashboard, recovery trend, rice recovery, paddy consumed, kpi',
+        ],
+        'GodownStockPage' => [
+            'how' => 'Pick a godown to see what it holds now. On hand is the stock ledger balance; reserved is held by approved transfers not yet dispatched; available = on hand − reserved; "on the way here" is stock dispatched to it and not yet received. Paddy shows which lots it is made of. People who see costs also see the value at the average cost.',
+            'steps' => [
+                'Open Godown stock (or press "Stock" on a godown).',
+                'Choose the godown at the top.',
+                'Search a product by name or code, or filter by category.',
+                'Press "Movements" on a row to see every movement of that product in that godown.',
+            ],
+            'words' => 'godown stock, stock in godown, available stock, reserved, warehouse stock',
+        ],
+        'GodownTypeResource' => [
+            'how' => 'Every godown has a type. The mill starts with the usual types and may add its own (for example a cold store), rename them or switch one off. A switched-off type is not offered for new godowns; godowns that have it keep it. The "Transit warehouse" type belongs to the system\'s In transit godown.',
+            'steps' => [
+                'Open Godown types.',
+                'Press "New godown type", give a short code (small letters and _) and a name.',
+                'To stop using a type, edit it and set it Inactive.',
+                'Use the type when you add or edit a godown.',
+            ],
+            'words' => 'godown type, warehouse type, production floor, type of godown',
+        ],
+        'PaddyLotResource' => [
+            'how' => 'A lot is made automatically for every receipt of paddy (a paddy stock entry, or a vehicle\'s slip at the gate), numbered like AMR/PL/2026-27/0001. Each stock ledger row that moves its paddy carries the lot, so the lot shows how much is still in stock and where, how much was milled and in which batches. When paddy leaves a godown without a lot being chosen, the oldest lots go first.',
+            'steps' => [
+                'Open Paddy lots.',
+                'Search by lot number or vehicle, or filter by paddy, supplier or dates.',
+                'Press "Trace" to see where the lot is now, which batches milled it and every movement.',
+            ],
+            'words' => 'paddy lot, lot number, traceability, trace paddy, which batch, supplier lot',
+        ],
+        'StockMovementResource' => [
+            'how' => 'A stock transfer can carry several products. It is approved by a second person (the quantity is then reserved in the source godown), dispatched (the stock leaves the source and is "in transit"), and received at the destination — in one go or several. What arrives damaged, or is found missing when receiving is closed, stays in transit as an open discrepancy: nothing is added or removed silently until an approver writes it off, sends it back to the source or accepts it. Every step moves stock through the stock ledger and can be printed as a voucher.',
+            'steps' => [
+                'Press "New stock transfer": choose the date, From and To godowns and the reason.',
+                'Press "Add product" for each product and type the kg (for paddy you may choose a lot); the available stock shows under the quantity.',
+                'Press "Save and send for approval" (or save a draft and send it later).',
+                'The approver opens it and presses "Approve" (or "Reject" with a reason).',
+                'When loaded, press "Dispatch" and enter the kg actually sent.',
+                'At the destination press "Receive" and enter the kg received in good order and any damaged.',
+                'If no more will arrive, press "Close receiving" with the reason: the rest is recorded as short.',
+                'An approver presses "Resolve discrepancy" and writes it off, returns it or accepts it, with a reason.',
+            ],
+            'words' => 'stock transfer, transfer voucher, dispatch, receive stock, in transit, shortage, damaged, production floor',
+        ],
+        'MillNetworkResource' => [
+            'how' => 'Internet providers change a line\'s IP many times a day, so the system trusts the person\'s own approved device instead of the IP: on that device, signing in or working on goes on when the IP changes (router restart, Wi-Fi to 4G), as long as it is in Pakistan or a country the person used before. A new device, a new country, a device reported lost, or an IP list an administrator typed for a login still get the full check. The lines added here (office, mill) are trusted for everyone, on any device.',
+            'steps' => [
+                'Open Security → Mill networks.',
+                'Press "Add mill network", give it a name and type the line\'s IP address or range (your IP now is shown under the box).',
+                'Remove a line when the mill stops using it.',
+            ],
+            'words' => 'ip address changed, new network every time, verify network again, ip change, mill network, wifi, internet line',
         ],
     ];
 

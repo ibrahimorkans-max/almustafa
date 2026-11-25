@@ -73,7 +73,7 @@ final class AccountSwitcher
         }
 
         $this->tenant->runInEntity($target->entity_id, function () use ($target, $ip): void {
-            if (! app(IpAllowlistPolicy::class)->allows($target, $ip)) {
+            if (! app(NetworkTrust::class)->allows($target, $ip)) {
                 throw new AuthenticationFailed(AuthenticationFailed::NETWORK_NOT_ALLOWED, 'ip_not_allowed', 403);
             }
         });

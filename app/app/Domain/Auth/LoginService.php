@@ -185,7 +185,8 @@ final class LoginService
             $account->save();
         }
 
-        if (! $this->ipAllowlist->allows($account, $ip)) {
+        // The login's IP list, the mill's networks, or the person's own approved device (NetworkTrust).
+        if (! app(NetworkTrust::class)->allows($account, $ip, deviceUid: $deviceUid)) {
             if ($newNetworkCheck && app(NewNetwork::class)->possible($account)) {
                 $this->audit->record('auth.login.new_network', $account, meta: ['ip' => $ip]);
 

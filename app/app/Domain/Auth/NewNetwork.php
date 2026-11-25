@@ -63,9 +63,10 @@ final class NewNetwork
         return filled($account->email);
     }
 
-    public function allowed(LoginAccount $account, ?string $ip): bool
+    /** The IP list, a mill network, or the person's own approved device (NetworkTrust). */
+    public function allowed(LoginAccount $account, ?string $ip, ?string $deviceId = null): bool
     {
-        return $this->tenant->runAsSystem(fn () => app(IpAllowlistPolicy::class)->allows($account, $ip));
+        return $this->tenant->runAsSystem(fn () => app(NetworkTrust::class)->allows($account, $ip, $deviceId));
     }
 
     /** The sign-in is held until the network is proven. */
