@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use App\Domain\Approvals\Actions\TrustDevice;
-use App\Domain\Approvals\ApprovalService;
-use App\Domain\Auth\AuthContextBinder;
 use App\Domain\Auth\DeviceService;
 use App\Domain\Auth\LoginService;
 use App\Domain\Auth\MfaService;
@@ -274,28 +272,13 @@ describe('Super Admin controls', function () {
         $this->sa = Make::owner($this->entity);
     });
 
-    it('requires a device approved by another Super Admin', function () {
-        $body = loginBody($this->sa, ['otp' => Make::totp($this->sa)]);
+    it('lets a Super Admin\'s own authenticator code approve a new device, with no approval left waiting', function () {
+        // The code from the person's own authenticator app proves the device (DeviceService::handleUntrustedDevice);
+        // without it, another Super Admin approves (PhoneSelfApprovalTest, SignInSecurityTest).
+        $this->postJson('/api/v1/auth/login', loginBody($this->sa, ['otp' => Make::totp($this->sa)]))->assertOk();
 
-        $this->postJson('/api/v1/auth/login', $body)->assertStatus(403)->assertJsonPath('error', 'device_pending_approval');
-
-        $request = Make::system(fn () => ApprovalRequest::query()->where('action', TrustDevice::KEY)->sole());
-        expect($request->maker_login_account_id)->toBe($this->sa->id);
-
-        // The same Super Admin cannot approve their own device.
-        expect(Make::system(fn () => app(ApprovalService::class)->canDecide($this->sa, $request)))->toBeFalse();
-
-        // A second Super Admin approves; login then works.
-        $sa2 = Make::owner($this->entity);
-        Make::system(function () use ($request, $sa2) {
-            app(AuthContextBinder::class)->bind($sa2);
-            app(ApprovalService::class)->approve($request, $sa2, 'Known laptop');
-        });
-        Make::reset();
-
-        // The TOTP code above was already consumed (replay protection), so use a recovery code.
-        $codes = Make::system(fn () => app(MfaService::class)->regenerateRecoveryCodes($this->sa));
-        $this->postJson('/api/v1/auth/login', loginBody($this->sa, ['otp' => $codes[0]]))->assertOk();
+        expect(Make::system(fn () => Device::query()->where('login_account_id', $this->sa->id)->where('device_uid', DEVICE)->value('trusted_at')))->not->toBeNull()
+            ->and(Make::system(fn () => ApprovalRequest::query()->where('action', TrustDevice::KEY)->where('status', ApprovalRequest::STATUS_PENDING)->count()))->toBe(0);
     });
 
     it('enforces the IP allowlist', function () {
@@ -311,8 +294,9 @@ describe('Super Admin controls', function () {
             ->postJson('/api/v1/auth/login', loginBody($this->sa, ['otp' => Make::totp($this->sa)]))->assertOk();
     });
 
-    it('requires an allowlist entry when the platform demands one', function () {
-        config(['ricemill.security.super_admin_require_ip_allowlist' => true]);
+    it('requires an allowlist entry when the platform demands one (IP-list mode)', function () {
+        // With network_trust = device (the default) an approved device is trusted instead (NetworkTrustTest).
+        config(['ricemill.security.super_admin_require_ip_allowlist' => true, 'ricemill.auth.network_trust' => 'ip']);
         Make::trustedDevice($this->sa, DEVICE, 'android');
 
         $this->postJson('/api/v1/auth/login', loginBody($this->sa, ['otp' => Make::totp($this->sa)]))->assertStatus(403);

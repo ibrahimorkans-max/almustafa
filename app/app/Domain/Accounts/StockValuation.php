@@ -10,6 +10,7 @@ use App\Models\Accounts\PurchaseBill;
 use App\Models\Inventory\StockBalance;
 use App\Models\Masters\Product;
 use App\Models\Production\ProductionBatch;
+use App\Models\Production\ProductionBatchCost;
 use App\Support\Values\Weight;
 
 /**
@@ -25,6 +26,9 @@ use App\Support\Values\Weight;
  */
 final class StockValuation
 {
+    /** By-products and waste carry their own value per kg; the rest of the batch cost goes to the rice. */
+    public const FIXED_VALUE = ['by_product', 'recoverable_waste', 'waste'];
+
     public function recordPurchase(PurchaseBill $bill): void
     {
         // What stock received: after an approved settlement the payable weight (the Caats are not kept), before it the net weight.
@@ -87,13 +91,15 @@ final class StockValuation
             return;
         }
         $inputCost = bcmul($inputKg, $this->averageOf($batch->paddy_product_id), 4);
+        // Labour, electricity and the other costs recorded on the batch are part of what its rice cost.
+        $inputCost = bcadd($inputCost, (string) ProductionBatchCost::query()->where('batch_id', $batch->id)->sum('amount_paise'), 4);
 
         $products = Product::query()->whereIn('id', array_keys($net['output']))->get()->keyBy('id');
         $byProductValue = '0';
         $mainKg = '0';
         foreach ($net['output'] as $productId => $kg) {
             $product = $products[$productId] ?? null;
-            if ($product?->category === 'by_product') {
+            if (in_array($product?->category, self::FIXED_VALUE, true)) {
                 $byProductValue = bcadd($byProductValue, bcmul($kg, (string) ($product->valuation_paise_per_kg ?? 0), 4), 4);
             } else {
                 $mainKg = bcadd($mainKg, $kg, 3);
@@ -111,7 +117,7 @@ final class StockValuation
                 continue;
             }
             $product = $products[$productId] ?? null;
-            $perKg = $product?->category === 'by_product' ? (string) ($product->valuation_paise_per_kg ?? 0) : $mainPerKg;
+            $perKg = in_array($product?->category, self::FIXED_VALUE, true) ? (string) ($product->valuation_paise_per_kg ?? 0) : $mainPerKg;
             $this->blend($productId, $kg, bcmul($kg, $perKg, 4), 'production_batch', $batch->id, [
                 'batch' => $batch->number, 'input_cost_paise' => $inputCost, 'paise_per_kg' => $perKg,
             ], alreadyInStockKg: $kg);

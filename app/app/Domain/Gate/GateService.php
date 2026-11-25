@@ -10,6 +10,7 @@ use App\Domain\Audit\AuditLogger;
 use App\Domain\Auth\ActorContext;
 use App\Domain\Documents\DocumentNumbers;
 use App\Domain\Hr\ContractorVehicles;
+use App\Domain\Inventory\PaddyLots;
 use App\Domain\Inventory\PaddyStockEntries;
 use App\Domain\Inventory\StockLedger;
 use App\Domain\Messaging\PartyEventMessages;
@@ -1391,8 +1392,10 @@ final class GateService
 
         // Inbound stock receives the payable weight: the Caats are material that is not kept.
         $kg = $entry->direction === 'inbound' && $entry->payable_kg !== null ? $entry->payable_kg : $entry->net_kg;
+        // Paddy received is a lot of its own (supplier, moisture, quality), followed from here into production.
+        $lot = $entry->direction === 'inbound' ? app(PaddyLots::class)->forGateEntry($entry, $product, $godown, Weight::kg((string) $kg)->kg) : null;
         $this->stock->post($product, $godown, Weight::kg((string) $kg), StockEntry::RECEIPT, [
-            'source_type' => 'gate_entry', 'source_id' => $entry->id, 'note' => $entry->number,
+            'source_type' => 'gate_entry', 'source_id' => $entry->id, 'note' => $entry->number, 'lot_id' => $lot?->id,
         ]);
     }
 

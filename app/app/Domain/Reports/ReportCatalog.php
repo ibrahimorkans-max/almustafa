@@ -43,6 +43,7 @@ final class ReportCatalog
         'procurement' => 'Procurement and lab',
         'gate' => 'Gate and vehicles',
         'stock' => 'Stock and production',
+        'production' => 'Production and godowns',
         'tax' => 'Tax',
         'hr' => 'HR and payroll',
     ];
@@ -75,6 +76,23 @@ final class ReportCatalog
         'stock_value' => ['stock', 'Stock value', 'none', ['ledger.view']],
         'stock_movement' => ['stock', 'Stock movement', 'range', ['report.view']],
         'production_yield' => ['stock', 'Production yield', 'range', ['report.view']],
+        'daily_production' => ['production', 'Daily production report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'batch_production' => ['production', 'Batch-wise production report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'paddy_consumption' => ['production', 'Paddy consumption report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'lot_traceability' => ['production', 'Paddy lot traceability report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'product_production' => ['production', 'Product-wise production report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'rice_recovery' => ['production', 'Rice recovery report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'byproduct_recovery' => ['production', 'By-product recovery report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'waste_report' => ['production', 'Waste report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'moisture_loss' => ['production', 'Moisture loss report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'process_loss' => ['production', 'Process loss report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'godown_stock' => ['production', 'Godown stock report', 'none', ['report.view', 'production.view', 'stock.view']],
+        'godown_movement' => ['production', 'Godown movement report (stock transfers)', 'range', ['report.view', 'production.view', 'stock.view']],
+        'stock_ledger' => ['production', 'Stock ledger report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'in_transit' => ['production', 'In-transit stock report', 'none', ['report.view', 'production.view', 'stock.view']],
+        'supplier_recovery' => ['production', 'Supplier-wise recovery report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'mill_production' => ['production', 'Mill-wise production report', 'range', ['report.view', 'production.view', 'stock.view']],
+        'production_cost' => ['production', 'Production cost by batch', 'range', ['production.cost.view']],
         'annex_c' => ['tax', 'Sales tax register (Annex-C)', 'month', ['report.tax']],
         'wht153' => ['tax', 'Income tax withheld u/s 153', 'month', ['report.tax']],
         'attendance' => ['hr', 'Attendance register', 'month', ['hr.employee.view']],
@@ -249,6 +267,9 @@ final class ReportCatalog
                 }
 
                 return $parts;
+
+            case 'daily_production': case 'batch_production': case 'paddy_consumption': case 'lot_traceability': case 'product_production': case 'rice_recovery': case 'byproduct_recovery': case 'waste_report': case 'moisture_loss': case 'process_loss': case 'godown_stock': case 'godown_movement': case 'stock_ledger': case 'in_transit': case 'supplier_recovery': case 'mill_production': case 'production_cost':
+                return app(ProductionReports::class)->build($key, $from, $to);
 
             case 'cashbook': case 'bankbook':
                 return app(CashBankBooks::class)->build($key === 'cashbook' ? 'cash' : 'bank', $from, $to);

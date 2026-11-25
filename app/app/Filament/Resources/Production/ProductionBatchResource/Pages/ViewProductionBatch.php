@@ -8,6 +8,7 @@ use App\Domain\Production\ProductionService;
 use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Inventory\RequisitionResource;
 use App\Filament\Resources\Production\ProductionBatchResource;
+use App\Filament\Resources\Production\ProductionBatchResource\StagedBatchActions;
 use App\Filament\Support\MillingWeights;
 use App\Filament\Support\PrintButton;
 use App\Filament\Support\ProductSelect;
@@ -53,6 +54,7 @@ class ViewProductionBatch extends ViewRecord
 
         return [
             PrintButton::header('batch'),
+            ...StagedBatchActions::make(fn (callable $cb, string $ok) => $this->runDomain($cb, $ok)),
             Action::make('input')->label(__('Log paddy fed'))->icon('heroicon-o-arrow-down-on-square')
                 ->visible(fn (ProductionBatch $b) => $open($b) && $can('production.log'))
                 ->modalDescription(__('Takes the paddy out of the godown now. For stores-controlled issue use a requisition.'))

@@ -167,9 +167,12 @@ final class PaddyStockEntries
             if ($entry->gate_entry_id !== null) {
                 $this->assertTokenFree(GateEntry::query()->lockForUpdate()->findOrFail($entry->gate_entry_id), $entry);
             }
+            $at = CarbonImmutable::parse($entry->entry_date->toDateString(), 'Asia/Karachi')->setTimeFrom(now('Asia/Karachi'));
+            // Each receipt is a paddy lot, followed from here into production.
+            $lot = app(PaddyLots::class)->forStockEntry($entry, $at);
             $ledger = $this->stock->post($entry->product, $entry->godown, Weight::kg((string) $entry->accepted_kg), StockEntry::RECEIPT, [
-                'source_type' => 'paddy_stock_entry', 'source_id' => $entry->id, 'note' => $entry->number,
-            ], CarbonImmutable::parse($entry->entry_date->toDateString(), 'Asia/Karachi')->setTimeFrom(now('Asia/Karachi')));
+                'source_type' => 'paddy_stock_entry', 'source_id' => $entry->id, 'note' => $entry->number, 'lot_id' => $lot->id,
+            ], $at);
             $entry->forceFill(['status' => PaddyStockEntry::POSTED, 'stock_entry_id' => $ledger->id, 'posted_at' => now(), 'posted_by' => $this->actor->account()?->id])->save();
 
             return $entry;

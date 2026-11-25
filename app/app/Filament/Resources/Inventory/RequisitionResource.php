@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Inventory;
 
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Inventory\RequisitionResource\Pages;
 use App\Filament\Support\HidesArchived;
 use App\Filament\Support\PrintButton;
@@ -12,6 +13,7 @@ use App\Models\Inventory\Requisition;
 use App\Models\Masters\Godown;
 use App\Models\Masters\Product;
 use App\Models\Production\ProductionBatch;
+use App\Support\Locales;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -29,9 +31,8 @@ use Filament\Tables\Table;
 
 class RequisitionResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
-
     use HidesArchived;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Requisition::class;
 
@@ -56,7 +57,7 @@ class RequisitionResource extends Resource
     /** @return array<string, string> */
     public static function godownOptions(): array
     {
-        return Godown::query()->where('status', 'active')->orderBy('code')->get()
+        return Godown::query()->where('status', 'active')->where('is_system', false)->orderBy('code')->get()
             ->mapWithKeys(fn (Godown $g) => [$g->id => "{$g->code} — {$g->name}"])->all();
     }
 
@@ -104,7 +105,7 @@ class RequisitionResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
-                SelectFilter::make('status')->options(\App\Support\Locales::options(array_combine(
+                SelectFilter::make('status')->options(Locales::options(array_combine(
                     ['requested', 'approved', 'issued', 'rejected', 'cancelled'],
                     ['Waiting for approval', 'Approved (to issue)', 'Issued', 'Rejected', 'Cancelled'],
                 ))),

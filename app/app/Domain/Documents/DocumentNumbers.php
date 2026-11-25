@@ -66,6 +66,12 @@ final class DocumentNumbers
     /** A salary (or bonus) paid to one employee on the spot (App\Domain\Hr\SalaryVouchers). */
     public const SALARY_VOUCHER = 'SV';
 
+    /** A paddy lot: one receipt of paddy, followed through godowns into production (App\Domain\Inventory\PaddyLots). */
+    public const PADDY_LOT = 'PL';
+
+    /** A stock movement between godowns (App\Domain\Inventory\StockMovements). */
+    public const STOCK_MOVEMENT = 'SM';
+
     public function __construct(private readonly TenantContext $tenant) {}
 
     public function next(string $series, ?CarbonInterface $date = null): string

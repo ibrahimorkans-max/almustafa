@@ -56,11 +56,15 @@ use App\Models\Production;
 use App\Models\Sales\DispatchOrder;
 use App\Models\Sales\SalesBill;
 use App\Policies;
+use Filament\Actions\StaticAction;
+use Filament\Forms\Components\Component;
 use Filament\Forms\Components\FileUpload;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\BaseFilter;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -139,8 +143,8 @@ class AppServiceProvider extends ServiceProvider
         FieldRules::register();
         // Every label (fields, columns, filters, buttons, record details) in the chosen language: the English text is
         // the key in lang/<code>.json, and a label made from a field's name ("Registration no") is looked up too.
-        foreach ([\Filament\Forms\Components\Component::class, \Filament\Infolists\Components\Component::class, \Filament\Tables\Columns\Column::class,
-            \Filament\Tables\Filters\BaseFilter::class, \Filament\Actions\StaticAction::class] as $component) {
+        foreach ([Component::class, \Filament\Infolists\Components\Component::class, Column::class,
+            BaseFilter::class, StaticAction::class] as $component) {
             $component::configureUsing(fn ($c) => method_exists($c, 'translateLabel') ? $c->translateLabel() : null);
         }
 
@@ -190,6 +194,9 @@ class AppServiceProvider extends ServiceProvider
             Inventory\StockCount::class => Policies\Phase4\StockCountPolicy::class,
             Inventory\PaddyStockEntry::class => Policies\Phase4\PaddyStockEntryPolicy::class,
             Production\ProductionBatch::class => Policies\Phase4\ProductionBatchPolicy::class,
+            Inventory\PaddyLot::class => Policies\Production\PaddyLotPolicy::class,
+            Inventory\StockMovement::class => Policies\Production\StockMovementPolicy::class,
+            Masters\GodownType::class => Policies\Production\GodownTypePolicy::class,
             Production\OutturnStandard::class => Policies\Phase4\OutturnStandardPolicy::class,
             Alert::class => Policies\Phase4\AlertPolicy::class,
             Accounts\Voucher::class => Policies\Phase5\VoucherPolicy::class,

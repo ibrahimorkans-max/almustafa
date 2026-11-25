@@ -56,6 +56,15 @@ final class RoleTemplates
     /** Sees the screens and reports, changes nothing. */
     public const REPORT_VIEWER = 'REPORT_VIEWER';
 
+    /** Runs the mill floor: approves batches and stock transfers, posts production, sees all production reports. */
+    public const MILL_MANAGER = 'MILL_MANAGER';
+
+    /** Plans batches and enters what was milled; cannot post or change posted stock. */
+    public const PRODUCTION_OPERATOR = 'PRODUCTION_OPERATOR';
+
+    /** Looks after the godowns: transfers, dispatching and receiving stock. */
+    public const STORE_KEEPER = 'STORE_KEEPER';
+
     /**
      * @return array<string, array{name: string, global: bool, mfa_required: bool, session_max_minutes: int, permissions: list<string>}>
      */
@@ -103,7 +112,7 @@ final class RoleTemplates
                 'permissions' => [
                     'entity.view', 'approval.view',
                     'master.view', 'master.manage',
-                    'deal.view', 'quote.view', 'stock.view', 'sales.view', 'claim.view',
+                    'deal.view', 'quote.view', 'stock.view', 'sales.view', 'claim.view', 'production.view', 'production.cost.view',
                     'ledger.view', 'ledger.post', 'voucher.reverse', 'payment.create', 'payment.approve', 'approval.decide', 'bank.view', 'messages.manage',
                     'pricing.view', 'dashboard.view', 'report.view', 'report.export', 'report.tax',
                     'hr.employee.view', 'hr.salary.view', 'hr.payroll.approve', 'hr.documents.generate',
@@ -119,7 +128,7 @@ final class RoleTemplates
                     'entity.view', 'approval.view', 'device.view',
                     'master.view', 'master.manage', 'sync.review',
                     'deal.view', 'gate.entry', 'weighment.capture', 'weighment.override', 'weighment.manual', 'lab.test', 'lab.decide', 'purchase.negotiate',
-                    'production.view', 'production.log', 'batch.manage',
+                    'production.view', 'production.log', 'batch.manage', 'production.approve',
                     'stock.view', 'requisition.create', 'requisition.approve',
                     'sales.view', 'dispatch.manage', 'gatepass.issue',
                     'claim.view', 'claim.manage', 'dashboard.view', 'report.view', 'report.export', 'wages.daily.manage',
@@ -173,7 +182,7 @@ final class RoleTemplates
                 'session_max_minutes' => 720,
                 'permissions' => [
                     'entity.view', 'approval.view', 'approval.decide', 'master.view',
-                    'deal.view', 'stock.view', 'sales.view', 'claim.view', 'claim.approve', 'pricing.view',
+                    'deal.view', 'stock.view', 'sales.view', 'claim.view', 'claim.approve', 'pricing.view', 'production.view', 'production.cost.view',
                     'ledger.view', 'ledger.post', 'voucher.reverse', 'payment.create', 'payment.approve', 'bank.view', 'period.lock', 'messages.manage',
                     'dashboard.view', 'report.view', 'report.export', 'report.tax', 'purchase.approve', 'wages.daily.pay',
                 ],
@@ -224,6 +233,32 @@ final class RoleTemplates
                 'mfa_required' => true,
                 'session_max_minutes' => 240,
                 'permissions' => ['office.view', 'office.restore'],
+            ],
+            self::MILL_MANAGER => [
+                'name' => 'Mill Manager',
+                'global' => false,
+                'mfa_required' => false,
+                'session_max_minutes' => 720,
+                'permissions' => [
+                    'entity.view', 'approval.view', 'master.view', 'master.manage',
+                    'production.view', 'production.log', 'batch.manage', 'production.approve', 'production.cost.view',
+                    'stock.view', 'stock.adjust', 'requisition.create', 'requisition.approve',
+                    'dashboard.view', 'report.view', 'report.export',
+                ],
+            ],
+            self::PRODUCTION_OPERATOR => [
+                'name' => 'Production Operator',
+                'global' => false,
+                'mfa_required' => false,
+                'session_max_minutes' => 720,
+                'permissions' => ['entity.view', 'master.view', 'production.view', 'production.log', 'stock.view'],
+            ],
+            self::STORE_KEEPER => [
+                'name' => 'Store Keeper',
+                'global' => false,
+                'mfa_required' => false,
+                'session_max_minutes' => 720,
+                'permissions' => ['entity.view', 'master.view', 'stock.view', 'requisition.create', 'production.view', 'report.view'],
             ],
             self::REPORT_VIEWER => [
                 'name' => 'Report Viewer',

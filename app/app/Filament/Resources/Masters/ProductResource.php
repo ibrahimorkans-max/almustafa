@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Masters;
 
+use App\Filament\Concerns\TranslatesResourceLabels;
+use App\Filament\Resources\Inventory\RequisitionResource;
 use App\Filament\Resources\Masters\Concerns\MasterResourceHelpers;
 use App\Filament\Resources\Masters\ProductResource\Pages;
 use App\Filament\Support\Units;
@@ -22,7 +24,7 @@ use Filament\Tables\Table;
 
 class ProductResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels, MasterResourceHelpers {
+    use MasterResourceHelpers, TranslatesResourceLabels {
         MasterResourceHelpers::getNavigationGroup insteadof \App\Filament\Concerns\TranslatesResourceLabels;
     }
 
@@ -43,7 +45,7 @@ class ProductResource extends Resource
     /** @return array<string, string> */
     public static function categoryOptions(): array
     {
-        return ['paddy' => 'Paddy', 'rice' => 'Rice', 'by_product' => 'By-product (husk, bran, broken)', 'packing' => 'Packing material', 'consumable' => 'Consumable', 'other' => 'Other'];
+        return Product::CATEGORY_LABELS;
     }
 
     public static function form(Form $form): Form
@@ -66,14 +68,18 @@ class ProductResource extends Resource
                 ->default('kg')->required()->live()->helperText(__('Stock is always kept in kilograms.')),
             TextInput::make('bag_weight_kg')->label(__('Bag weight (kg)'))->regex('/^\d{1,6}(\.\d{1,3})?$/')
                 ->required(fn (Get $get) => $get('sale_unit') === 'bag')->visible(fn (Get $get) => $get('sale_unit') === 'bag'),
-            Toggle::make('is_stock_item')->label(__('Track stock'))->default(true),
+            Toggle::make('is_stock_item')->label(__('Track stock'))->default(true)->live(),
+            Select::make('default_godown_id')->label(__('Default destination godown'))
+                ->options(fn () => RequisitionResource::godownOptions())->searchable()
+                ->helperText(__('Where this product goes when it comes off the mill line; can be changed on the batch by an approver.'))
+                ->visible(fn (Get $get) => in_array($get('category'), Product::OUTPUT_CATEGORIES, true) && $get('is_stock_item')),
             // Cost information: only accounts sees and sets it.
             TextInput::make('valuation_paise_per_kg')->label(__('By-product valuation (Rs per kg)'))
                 ->helperText(__('Realisable value used to cost by-products when a milling batch closes; the rest of the cost goes to rice.'))
                 ->regex(Units::DECIMAL_2)
                 ->formatStateUsing(fn ($state) => $state === null ? null : bcdiv((string) $state, '100', 2))
                 ->dehydrateStateUsing(fn (?string $state) => $state === null || $state === '' ? null : Units::rupeesToPaise($state))
-                ->visible(fn (Get $get) => $get('category') === 'by_product' && (auth()->user()?->can('ledger.post') ?? false)),
+                ->visible(fn (Get $get) => in_array($get('category'), ['by_product', 'recoverable_waste', 'waste'], true) && (auth()->user()?->can('ledger.post') ?? false)),
             Select::make('status')->options(['active' => __('Active'), 'inactive' => __('Inactive')])->default('active')->required(),
         ]);
     }
