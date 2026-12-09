@@ -243,3 +243,66 @@ it('finds bills by the party or walk-in customer in the search box', function ()
         ->searchTable('multan')->assertCanSeeTableRecords([$a])->assertCanNotSeeTableRecords([$b])
         ->searchTable('aslam')->assertCanSeeTableRecords([$b])->assertCanNotSeeTableRecords([$a]);
 });
+
+/*
+ * Bardana (bags) and sewing on a sale: added to the bill, or taken as product weight — never both.
+ */
+function qbBardanaSale(array $extra): array
+{
+    return [
+        'kind' => 'sale', 'party_id' => test()->f->multanBuyer->id, 'vehicle_type' => 'truck', 'vehicle_no' => 'TLB-1',
+        'lines' => [['product_id' => test()->f->inv->rice->id, 'godown_id' => test()->f->inv->store->id, 'bags' => 40, 'gross_kg' => '2000', 'rate' => '10000']],
+    ] + $extra;
+}
+
+it('adds the bardana and sewing price to a sale bill', function () {
+    $bill = app(QuickBills::class)->create(qbBardanaSale(['bardana_add' => true, 'bardana_bags' => '40', 'bardana_rate' => '120', 'sewing_amount' => '400']));
+
+    // 2,000 kg = 50 md × Rs 10,000 = Rs 500,000; + 40 × Rs 120 + Rs 400 = Rs 5,200.
+    expect($bill->net_paise)->toBe(50_000_000 + 520_000)
+        ->and($bill->bardana_mode)->toBe(QuickBill::BARDANA_ADD)->and($bill->bardana_paise)->toBe(520_000)->and($bill->bardana_kg)->toBeNull()
+        ->and(app(StockLedger::class)->balance($this->f->inv->rice, $this->f->inv->store)->kg)->toBe('18000.000')
+        ->and(array_slice(qbVoucher($bill->voucher_id), 0, 2))->toBe([['SAL-RICE', 0, 50_000_000], ['INC-CHARGES', 0, 520_000]])
+        ->and(qbVoucher($bill->voucher_id)[2][1])->toBe(50_520_000)
+        ->and(app(RecordDocuments::class)->pdf('quick_bill', $bill))->toStartWith('%PDF');
+});
+
+it('takes the bardana and sewing price off the weight given instead, the amount unchanged', function () {
+    $bill = app(QuickBills::class)->create(qbBardanaSale(['bardana_deduct' => true, 'bardana_bags' => '40', 'bardana_rate' => '120', 'sewing_amount' => '400']));
+
+    // Rs 5,200 ÷ Rs 10,000 × 40 = 20.8 kg of rice kept back: 1,979.2 kg leaves the godown.
+    $line = $bill->lines()->sole();
+    expect($bill->net_paise)->toBe(50_000_000)->and($bill->bardana_mode)->toBe(QuickBill::BARDANA_WEIGHT)->and((string) $bill->bardana_kg)->toBe('20.800')
+        ->and((string) $line->bardana_kg)->toBe('20.800')->and($line->givenKg())->toBe('1979.200')
+        ->and(app(StockLedger::class)->balance($this->f->inv->rice, $this->f->inv->store)->kg)->toBe('18020.800')
+        ->and(app(RecordDocuments::class)->pdf('quick_bill', $bill))->toStartWith('%PDF');
+});
+
+it('refuses both ticks on one bill, and bardana on a purchase', function () {
+    expect(fn () => app(QuickBills::class)->create(qbBardanaSale(['bardana_add' => true, 'bardana_deduct' => true, 'bardana_bags' => '40', 'bardana_rate' => '120'])))
+        ->toThrow(BusinessRuleViolation::class, 'not both');
+    expect(fn () => app(QuickBills::class)->create(qbBardanaSale(['bardana_add' => true, 'bardana_bags' => '', 'bardana_rate' => '120'])))
+        ->toThrow(BusinessRuleViolation::class, 'number of bardana');
+    expect(fn () => app(QuickBills::class)->create(['kind' => 'purchase'] + qbBardanaSale(['bardana_add' => true, 'bardana_bags' => '4', 'bardana_rate' => '120'])))
+        ->toThrow(BusinessRuleViolation::class);
+    expect(QuickBill::query()->count())->toBe(0);
+});
+
+it('on the form, ticking one box clears the other and shows the bardana fields', function () {
+    $this->actingAs($this->f->acc->owner, 'web')->withSession(Make::webSession($this->f->acc->owner));
+    app(AuthContextBinder::class)->bind($this->f->acc->owner);
+
+    Livewire::test(CreateQuickBill::class)
+        ->fillForm(['kind' => 'sale', 'party_id' => $this->f->multanBuyer->id])
+        ->set('data.lines', ['l1' => ['product_id' => $this->f->inv->rice->id, 'description' => 'Rice', 'godown_id' => $this->f->inv->store->id, 'bags' => '40',
+            'gross_kg' => '2000', 'tare_kg' => '0', 'deduction_per_bag_kg' => '0', 'other_deduction_kg' => '0', 'rate' => '10000']])
+        ->assertDontSee('Price of one bardana')
+        ->set('data.bardana_add', true)
+        ->assertSet('data.bardana_bags', '40')->assertSee('Price of one bardana')->assertSee('Sewing charges')
+        ->set('data.bardana_deduct', true)
+        ->assertSet('data.bardana_add', false)
+        ->set('data.bardana_rate', '120')->set('data.sewing_amount', '400')
+        ->call('create')->assertHasNoFormErrors();
+
+    expect(QuickBill::query()->sole())->bardana_mode->toBe(QuickBill::BARDANA_WEIGHT)->net_paise->toBe(50_000_000);
+});

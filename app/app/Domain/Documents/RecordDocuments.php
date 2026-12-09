@@ -210,13 +210,19 @@ final class RecordDocuments
             $l->bags ?? '—',
             number_format((float) $l->gross_kg, 2),
             number_format((float) bcadd($l->tare_kg, $l->deductionKg(), 3), 2).((float) $l->deduction_per_bag_kg > 0 ? " ({$l->deduction_per_bag_kg}/bag)" : ''),
-            number_format((float) $l->net_kg, 2),
+            number_format((float) $l->net_kg, 2).(bccomp((string) $l->bardana_kg, '0', 3) > 0 ? ' (given '.number_format((float) $l->givenKg(), 2).')' : ''),
             bcdiv($l->net_kg, '40', 2),
             Money::paise($l->rate_paise_per_maund)->grouped(),
             Money::paise($l->amount_paise)->grouped(),
         ])->values()->all();
         foreach ($b->charges as $c) {
             $rows[] = [($c->effect === 'add' ? '+ ' : '− ').$c->label, '', '', '', '', '', '', ($c->effect === 'less' ? '-' : '').Money::paise($c->amount_paise)->grouped()];
+        }
+        if ($b->bardana_mode === QuickBill::BARDANA_ADD) {
+            $rows[] = ['+ Bardana and sewing: '.$b->bardanaText(), (string) $b->bardana_bags, '', '', '', '', '', Money::paise($b->bardana_paise)->grouped()];
+        } elseif ($b->bardana_mode === QuickBill::BARDANA_WEIGHT) {
+            $rows[] = ['Bardana and sewing: '.$b->bardanaText().' = '.Money::paise($b->bardana_paise)->format().', taken as weight', (string) $b->bardana_bags,
+                '', number_format((float) $b->bardana_kg, 2), '', '', '', '—'];
         }
         $fields = [['Bill no.', $b->number], ['Date and time', $b->billed_at->timezone('Asia/Karachi')->format('d M Y, h:i A')],
             [$b->kind === 'purchase' ? 'Seller' : 'Party / customer', $b->customer().($b->customer_phone ? " ({$b->customer_phone})" : '')],

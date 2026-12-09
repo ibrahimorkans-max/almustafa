@@ -48,6 +48,12 @@ class QuickBillLine extends Model
         return ['line_no' => 'integer', 'bags' => 'integer', 'rate_paise_per_maund' => 'integer', 'amount_paise' => 'integer'];
     }
 
+    /** The weight that leaves the godown: the net, less any product kept back for the bardana and sewing. */
+    public function givenKg(): string
+    {
+        return bcsub($this->net_kg, (string) ($this->bardana_kg ?? '0'), 3);
+    }
+
     /** All the weight taken off: the bags' deduction and the other deduction. */
     public function deductionKg(): string
     {

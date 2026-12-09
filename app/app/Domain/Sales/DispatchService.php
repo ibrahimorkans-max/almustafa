@@ -131,6 +131,14 @@ final class DispatchService
                 // a bad line is reported by QuickBills
             }
         }
+        if (filter_var($data['bardana_add'] ?? false, FILTER_VALIDATE_BOOL)) {
+            try {
+                $estimate += (int) ($data['bardana_bags'] ?? 0) * Money::rupees((string) (($data['bardana_rate'] ?? '') ?: '0'))->paise
+                    + Money::rupees((string) (($data['sewing_amount'] ?? '') ?: '0'))->paise;
+            } catch (\Throwable) {
+                // reported by QuickBills
+            }
+        }
         $paidNow = 0;
         try {
             $paidNow = filled($data['payment']['amount'] ?? null) ? Money::rupees((string) $data['payment']['amount'])->paise : 0;
@@ -146,6 +154,8 @@ final class DispatchService
                 'billed_at' => $data['billed_at'] ?? null, 'vehicle_type' => $data['vehicle_type'] ?? null,
                 'vehicle_no' => $data['vehicle_no'] ?? null, 'driver_name' => $data['driver_name'] ?? null,
                 'lines' => $lines, 'charges' => $data['charges'] ?? [], 'payment' => $data['payment'] ?? null, 'note' => $data['note'] ?? null,
+                'bardana_add' => $data['bardana_add'] ?? false, 'bardana_deduct' => $data['bardana_deduct'] ?? false,
+                'bardana_bags' => $data['bardana_bags'] ?? null, 'bardana_rate' => $data['bardana_rate'] ?? null, 'sewing_amount' => $data['sewing_amount'] ?? null,
             ]);
             $own = QuickBillLine::query()->where('quick_bill_id', $bill->id)->where('product_id', $sauda->product_id)->orderBy('line_no')->get();
             $order = DispatchOrder::query()->create([
