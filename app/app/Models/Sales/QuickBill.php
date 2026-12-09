@@ -9,6 +9,7 @@ use App\Models\Accounts\Voucher;
 use App\Models\Gate\GateEntry;
 use App\Models\Masters\Party;
 use App\Models\Procurement\Sauda;
+use App\Support\Values\Money;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -82,6 +83,12 @@ class QuickBill extends Model
 
     public const CANCELLED = 'cancelled';
 
+    /** Bardana and sewing added to the bill's money. */
+    public const BARDANA_ADD = 'add';
+
+    /** Bardana and sewing taken as product weight (the amount stays the same). */
+    public const BARDANA_WEIGHT = 'weight';
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -91,7 +98,19 @@ class QuickBill extends Model
             'out_paise' => 'integer', 'in_paise' => 'integer', 'service_paise' => 'integer',
             'charges_add_paise' => 'integer', 'charges_less_paise' => 'integer',
             'net_paise' => 'integer', 'paid_paise' => 'integer',
+            'bardana_bags' => 'integer', 'bardana_rate_paise' => 'integer', 'sewing_paise' => 'integer', 'bardana_paise' => 'integer',
         ];
+    }
+
+    /** "40 bardana × Rs 120.00 + sewing Rs 400.00", or null when the bill has none. */
+    public function bardanaText(): ?string
+    {
+        if ($this->bardana_mode === null) {
+            return null;
+        }
+
+        return "{$this->bardana_bags} bardana × ".Money::paise($this->bardana_rate_paise)->format()
+            .($this->sewing_paise > 0 ? ' + sewing '.Money::paise($this->sewing_paise)->format() : '');
     }
 
     /** paid | partial | unpaid (nothing to pay counts as paid). */

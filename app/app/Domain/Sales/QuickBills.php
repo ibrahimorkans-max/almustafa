@@ -41,6 +41,9 @@ use InvalidArgumentException;
  *  - every line's weights are typed: gross − empty − (bags × deduction per bag) − other deduction = net; amount =
  *    net ÷ 40 × rate per maund;
  *  - charges (vehicle rent, labour, anything typed) are added to the bill or taken off it;
+ *  - on a sale, bardana (bags) and sewing either are added to the bill (bags × price of one + sewing charges), or
+ *    their price is taken as product weight: price ÷ rate × 40 kg of the first product stays in the godown, the
+ *    amount does not change. Not both on one bill;
  *  - paid now (any mode, any amount), in part, or later (receive()/pay()); a walk-in customer without a party pays in full.
  * Posting makes one voucher (party or walk-in ledger against sales / purchase / income ledgers), moves the stock (goods
  * out leave the godown, goods in enter it), and records the money: received money is a receipt voucher; money paid out
@@ -99,6 +102,16 @@ final class QuickBills
         return ['net_kg' => $net, 'amount_paise' => $amount];
     }
 
+    /** The weight of a product worth this much at its rate per maund: value ÷ rate × 40, to 3 decimals (half up). */
+    public static function bardanaWeightKg(int $valuePaise, int $ratePaisePerMaund): string
+    {
+        if ($ratePaisePerMaund <= 0) {
+            throw new BusinessRuleViolation('To take the bardana off the weight, the product needs a rate per maund.');
+        }
+
+        return bcadd(bcdiv(bcmul((string) $valuePaise, '40', 6), (string) $ratePaisePerMaund, 6), '0.0005', 3);
+    }
+
     /**
      * Makes and posts the bill.
      *
@@ -145,12 +158,14 @@ final class QuickBills
 
         $lines = $this->lines($kind, (array) ($data['lines'] ?? []), $data);
         $charges = $this->charges((array) ($data['charges'] ?? []));
+        $bardana = $this->bardana($kind, $data, $lines);
+        $bardanaAdd = $bardana !== null && $bardana['mode'] === QuickBill::BARDANA_ADD ? $bardana['total_paise'] : 0;
         $out = array_sum(array_map(fn ($l) => $l['direction'] === 'out' ? $l['amount_paise'] : 0, $lines));
         $in = array_sum(array_map(fn ($l) => $l['direction'] === 'in' ? $l['amount_paise'] : 0, $lines));
         $service = array_sum(array_map(fn ($l) => $l['direction'] === 'service' ? $l['amount_paise'] : 0, $lines));
         $add = array_sum(array_map(fn ($c) => $c['effect'] === 'add' ? $c['amount_paise'] : 0, $charges));
         $less = array_sum(array_map(fn ($c) => $c['effect'] === 'less' ? $c['amount_paise'] : 0, $charges));
-        $net = $out + $service + $add - $in - $less;
+        $net = $out + $service + $add + $bardanaAdd - $in - $less;
         $saudaKg = null;
         if ($sauda !== null) {
             $saudaKg = '0.000';
@@ -175,7 +190,7 @@ final class QuickBills
             throw new BusinessRuleViolation('The mill pays on this bill: choose the party who is paid.');
         }
 
-        return DB::transaction(function () use ($kind, $billedAt, $party, $sauda, $saudaKg, $data, $lines, $charges, $out, $in, $service, $add, $less, $net, $pay): QuickBill {
+        return DB::transaction(function () use ($kind, $billedAt, $party, $sauda, $saudaKg, $data, $lines, $charges, $bardana, $out, $in, $service, $add, $less, $net, $pay): QuickBill {
             $bill = QuickBill::query()->create([
                 'number' => $this->numbers->next(DocumentNumbers::QUICK_BILL, $billedAt),
                 'kind' => $kind, 'billed_at' => $billedAt->utc(),
@@ -191,6 +206,9 @@ final class QuickBills
                 'second_weight_kg' => $kind === 'weighing' ? $this->kg($data['second_weight_kg'] ?? null, 'Second weight') : null,
                 'out_paise' => $out, 'in_paise' => $in, 'service_paise' => $service,
                 'charges_add_paise' => $add, 'charges_less_paise' => $less, 'net_paise' => $net,
+                'bardana_mode' => $bardana['mode'] ?? null, 'bardana_bags' => $bardana['bags'] ?? null,
+                'bardana_rate_paise' => $bardana['rate_paise'] ?? 0, 'sewing_paise' => $bardana['sewing_paise'] ?? 0,
+                'bardana_paise' => $bardana['total_paise'] ?? 0, 'bardana_kg' => $bardana['kg'] ?? null,
                 'note' => filled($data['note'] ?? null) ? mb_substr((string) $data['note'], 0, 2000) : null,
                 'created_by' => $this->actor->accountId(),
             ]);
@@ -201,7 +219,7 @@ final class QuickBills
                 QuickBillCharge::query()->create(['quick_bill_id' => $bill->id] + $c);
             }
 
-            $this->postVoucher($bill, $party, $lines, $charges, $net);
+            $this->postVoucher($bill, $party, $lines, $charges, $net, $bardana);
             $this->moveStock($bill, $lines);
             if ($sauda !== null && $saudaKg !== null) {
                 app(SaudaService::class)->recordBillDelivery($sauda, $bill, Weight::kg($saudaKg));
@@ -361,6 +379,61 @@ final class QuickBills
     }
 
     /**
+     * Bardana (bags) and sewing on a sale: added to the bill, or taken as weight of the first priced product (that
+     * line gets `bardana_kg`; that much less leaves the godown). Never both.
+     *
+     * @param  array<string, mixed>  $data  bardana_add, bardana_deduct, bardana_bags, bardana_rate, sewing_amount
+     * @param  list<array<string, mixed>>  $lines
+     * @return array{mode: string, bags: int, rate_paise: int, sewing_paise: int, total_paise: int, kg: string|null}|null
+     */
+    private function bardana(string $kind, array $data, array &$lines): ?array
+    {
+        $add = filter_var($data['bardana_add'] ?? false, FILTER_VALIDATE_BOOL);
+        $weight = filter_var($data['bardana_deduct'] ?? false, FILTER_VALIDATE_BOOL);
+        if (! $add && ! $weight) {
+            return null;
+        }
+        if ($add && $weight) {
+            throw new BusinessRuleViolation('Bardana and sewing: add them to the bill or take them off the weight, not both.');
+        }
+        if ($kind !== 'sale') {
+            throw new BusinessRuleViolation('Bardana and sewing are for sale bills.');
+        }
+        $bags = trim((string) ($data['bardana_bags'] ?? ''));
+        if (! preg_match('/^\d{1,7}$/', $bags) || (int) $bags <= 0) {
+            throw new BusinessRuleViolation('Bardana: type the total number of bardana (bags).');
+        }
+        $rate = $this->rupees($data['bardana_rate'] ?? null, 'Price of one bardana', true);
+        $sewing = $this->rupees($data['sewing_amount'] ?? null, 'Sewing charges', true);
+        $total = (int) $bags * $rate + $sewing;
+        if ($total <= 0) {
+            throw new BusinessRuleViolation('Bardana and sewing: type the price of one bardana or the sewing charges.');
+        }
+        $kg = null;
+        if ($weight) {
+            $at = null;
+            foreach ($lines as $i => $l) {
+                if ($l['direction'] === 'out' && $l['rate_paise_per_maund'] > 0) {
+                    $at = $i;
+                    break;
+                }
+            }
+            if ($at === null) {
+                throw new BusinessRuleViolation('To take the bardana off the weight, a product line needs a rate per maund.');
+            }
+            $kg = self::bardanaWeightKg($total, $lines[$at]['rate_paise_per_maund']);
+            if (bccomp($kg, $lines[$at]['net_kg'], 3) >= 0) {
+                throw new BusinessRuleViolation(sprintf('Bardana and sewing (%s = %s kg) are more than the weight of %s.',
+                    Money::paise($total)->format(), $kg, $lines[$at]['description']));
+            }
+            $lines[$at]['bardana_kg'] = $kg;
+        }
+
+        return ['mode' => $add ? QuickBill::BARDANA_ADD : QuickBill::BARDANA_WEIGHT, 'bags' => (int) $bags, 'rate_paise' => $rate,
+            'sewing_paise' => $sewing, 'total_paise' => $total, 'kg' => $kg];
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $rows
      * @return list<array{label: string, effect: string, amount_paise: int}>
      */
@@ -422,8 +495,9 @@ final class QuickBills
     /**
      * @param  list<array<string, mixed>>  $lines
      * @param  list<array<string, mixed>>  $charges
+     * @param  array<string, mixed>|null  $bardana
      */
-    private function postVoucher(QuickBill $bill, ?Party $party, array $lines, array $charges, int $net): void
+    private function postVoucher(QuickBill $bill, ?Party $party, array $lines, array $charges, int $net, ?array $bardana = null): void
     {
         $counter = $party !== null ? $this->chart->partyLedger($party) : $this->chart->system('walk_in');
         $memo = $bill->number;
@@ -441,6 +515,9 @@ final class QuickBills
             $v[] = $c['effect'] === 'add'
                 ? ['account' => $this->chart->system('charges_recovered'), 'cr' => $c['amount_paise'], 'memo' => $c['label']]
                 : ['account' => $this->chart->system('sales_expenses'), 'dr' => $c['amount_paise'], 'memo' => $c['label']];
+        }
+        if ($bardana !== null && $bardana['mode'] === QuickBill::BARDANA_ADD) {
+            $v[] = ['account' => $this->chart->system('charges_recovered'), 'cr' => $bardana['total_paise'], 'memo' => 'Bardana and sewing: '.$bill->bardanaText()];
         }
         $v[] = $net >= 0 ? ['account' => $counter, 'dr' => $net, 'memo' => $memo] : ['account' => $counter, 'cr' => -$net, 'memo' => $memo];
 
@@ -463,7 +540,8 @@ final class QuickBills
             if ($l['godown'] === null || $l['product'] === null) {
                 continue;
             }
-            $kg = Weight::kg($l['net_kg']);
+            // Product kept back for the bardana and sewing does not leave the godown.
+            $kg = Weight::kg(bcsub($l['net_kg'], (string) ($l['bardana_kg'] ?? '0'), 3));
             $this->stock->post($l['product'], $l['godown'], $l['direction'] === 'out' ? Weight::zero()->minus($kg) : $kg,
                 $l['direction'] === 'out' ? StockEntry::DISPATCH : StockEntry::RECEIPT,
                 ['source_type' => 'quick_bill', 'source_id' => $bill->id, 'note' => $bill->number], $bill->billed_at);

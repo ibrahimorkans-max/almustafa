@@ -102,6 +102,7 @@ class DispatchOrderResource extends Resource
                 QuickBillResource::vehicleSection(),
                 QuickBillResource::linesSection()->heading(__('Products given (all on one bill)')),
                 QuickBillResource::chargesSection(),
+                QuickBillResource::bardanaSection(),
                 QuickBillResource::paymentSection(),
             ])->columnSpanFull()->visible(fn (Get $get) => ! $gate($get)),
             Textarea::make('note')->maxLength(1000)->columnSpanFull()->visible($gate),

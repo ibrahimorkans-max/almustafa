@@ -22,6 +22,7 @@ use App\Support\Locales;
 use App\Support\Values\Money;
 use App\Support\Values\Weight;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
@@ -142,7 +143,12 @@ class QuickBillResource extends Resource
                     ->options(Locales::options(QuickBill::KINDS))
                     ->icons(['sale' => 'heroicon-o-shopping-cart', 'purchase' => 'heroicon-o-inbox-arrow-down', 'exchange' => 'heroicon-o-arrows-right-left',
                         'milling' => 'heroicon-o-cog-6-tooth', 'weighing' => 'heroicon-o-scale'])
-                    ->afterStateUpdated(fn (Set $set) => $set('lines', [['direction' => null]])),
+                    ->afterStateUpdated(function (Set $set) {
+                        $set('lines', [['direction' => null]]);
+                        // Bardana and sewing are for sales only.
+                        $set('bardana_add', false);
+                        $set('bardana_deduct', false);
+                    }),
                 DateTimePicker::make('billed_at')->label(__('Date and time'))->required()->seconds(false)->default(now('Asia/Karachi'))->timezone('Asia/Karachi')
                     ->maxDate(now('Asia/Karachi')->addHour()),
                 Select::make('party_id')->label(__('Party'))->searchable()->live()
@@ -204,6 +210,7 @@ class QuickBillResource extends Resource
             self::vehicleSection(),
             self::linesSection(),
             self::chargesSection(),
+            self::bardanaSection(),
             self::paymentSection(),
         ]);
     }
@@ -302,6 +309,99 @@ class QuickBillResource extends Resource
         ]);
     }
 
+    /**
+     * Bardana (bags) and sewing on a sale: one tick adds their price to the bill, the other takes that price off the
+     * weight of the first product instead (the amount stays the same). Only one of the two on a bill.
+     */
+    public static function bardanaSection(): Section
+    {
+        $on = fn (Get $get) => (bool) $get('bardana_add') || (bool) $get('bardana_deduct');
+        $fillBags = function (Get $get, Set $set): void {
+            if (blank($get('bardana_bags'))) {
+                $bags = array_sum(array_map(fn ($l) => (int) ($l['bags'] ?? 0), (array) $get('lines')));
+                $set('bardana_bags', $bags > 0 ? (string) $bags : null);
+            }
+        };
+
+        return Section::make(__('Bardana (bags) and sewing'))->columns(['default' => 1, 'md' => 3])->collapsible()
+            ->visible(fn (Get $get) => in_array($get('kind'), [null, '', 'sale'], true))
+            ->schema([
+                Checkbox::make('bardana_add')->label(__('Add bardana and sewing price to the bill'))->live()->columnSpanFull()
+                    ->disabled(fn (Get $get) => (bool) $get('bardana_deduct'))
+                    ->helperText(__('The party pays for the bags and the sewing on top of the goods.'))
+                    ->afterStateUpdated(function (?bool $state, Get $get, Set $set) use ($fillBags) {
+                        if ($state) {
+                            $set('bardana_deduct', false);
+                            $fillBags($get, $set);
+                        }
+                    }),
+                Checkbox::make('bardana_deduct')->label(__('Deduct weight equal to the bardana and sewing price'))->live()->columnSpanFull()
+                    ->disabled(fn (Get $get) => (bool) $get('bardana_add'))
+                    ->helperText(__('Nothing is added to the bill: product worth the bags and sewing is kept back from the weight given (first product line, at its rate).'))
+                    ->afterStateUpdated(function (?bool $state, Get $get, Set $set) use ($fillBags) {
+                        if ($state) {
+                            $set('bardana_add', false);
+                            $fillBags($get, $set);
+                        }
+                    }),
+                TextInput::make('bardana_bags')->label(__('Total bardana (bags)'))->integer()->minValue(1)->live(onBlur: true)
+                    ->visible($on)->required($on),
+                TextInput::make('bardana_rate')->label(__('Price of one bardana (Rs)'))->regex(Units::DECIMAL_2)->prefix('Rs')->live(onBlur: true)
+                    ->visible($on),
+                TextInput::make('sewing_amount')->label(__('Sewing charges (Rs)'))->regex(Units::DECIMAL_2)->prefix('Rs')->live(onBlur: true)
+                    ->helperText(__('For all the bags.'))->visible($on),
+                Placeholder::make('bardana_total')->label(__('Bardana and sewing'))->columnSpanFull()->visible($on)
+                    ->content(function (Get $get) {
+                        $p = self::bardanaPreview($get);
+                        $text = '<b dir="ltr">'.e(Money::paise($p['total_paise'])->format()).'</b>';
+                        if ($get('bardana_add')) {
+                            $text .= ' — '.e(__('added to the bill'));
+                        } elseif ($p['kg'] !== null) {
+                            $text .= ' = <b dir="ltr">'.e($p['kg']).' kg</b> ('.e(Units::kgToMaund($p['kg'])).' md) '.e(__('of')).' '.e($p['item'])
+                                .' — '.e(__('taken off the weight given; the amount stays the same'));
+                        } else {
+                            $text .= ' — '.e(__('type the rate of the first product to see the weight'));
+                        }
+
+                        return new HtmlString($text);
+                    }),
+            ]);
+    }
+
+    /**
+     * The bardana and sewing as typed so far, and (deduct) the weight of the first priced product they are worth.
+     *
+     * @return array{total_paise: int, kg: string|null, item: string|null}
+     */
+    public static function bardanaPreview(callable $get): array
+    {
+        try {
+            $total = (int) self::num($get('bardana_bags'), 0) * Money::rupees(self::num($get('bardana_rate'), 2))->paise
+                + Money::rupees(self::num($get('sewing_amount'), 2))->paise;
+        } catch (Throwable) {
+            $total = 0;
+        }
+        $kg = null;
+        $item = null;
+        foreach ((array) $get('lines') as $l) {
+            if (($l['direction'] ?? 'out') !== 'out') {
+                continue;
+            }
+            try {
+                $rate = Money::rupees(self::num($l['rate'] ?? null, 2))->paise;
+            } catch (Throwable) {
+                $rate = 0;
+            }
+            if ($rate > 0) {
+                $kg = $total > 0 ? QuickBills::bardanaWeightKg($total, $rate) : '0.000';
+                $item = (string) ($l['description'] ?? '');
+                break;
+            }
+        }
+
+        return ['total_paise' => $total, 'kg' => $kg, 'item' => $item];
+    }
+
     /** The total and the money paid now. */
     public static function paymentSection(): Section
     {
@@ -322,6 +422,9 @@ class QuickBillResource extends Resource
                         $a = 0;
                     }
                     $net += ($c['effect'] ?? 'add') === 'less' ? -$a : $a;
+                }
+                if ($get('bardana_add') && ! $get('bardana_deduct')) {
+                    $net += self::bardanaPreview($get)['total_paise'];
                 }
                 $who = $net >= 0 ? __('the party pays the mill') : __('the mill pays the party');
 
@@ -397,13 +500,17 @@ class QuickBillResource extends Resource
             RepeatableEntry::make('lines')->label(__('Lines'))->columns(6)->schema([
                 TextEntry::make('description')->label(__('Item'))->formatStateUsing(fn (string $state, QuickBillLine $l) => ($l->direction === 'in' ? '⬇ ' : ($l->direction === 'out' ? '⬆ ' : '')).$state.($l->variety ? " ({$l->variety})" : ''))->columnSpan(2),
                 TextEntry::make('weights')->label(__('Weight'))->state(fn (QuickBillLine $l) => "{$l->gross_kg} − {$l->tare_kg} − ".$l->deductionKg().' = '.$l->net_kg.' kg'
-                    .($l->bags ? " · {$l->bags} ".__('bags') : ''))->columnSpan(2),
+                    .($l->bags ? " · {$l->bags} ".__('bags') : '')
+                    .(bccomp((string) $l->bardana_kg, '0', 3) > 0 ? ' · '.__('given').' '.$l->givenKg().' kg ('.$l->bardana_kg.' kg '.__('for bardana').')' : ''))->columnSpan(2),
                 TextEntry::make('rate_paise_per_maund')->label(__('Rate / maund'))->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),
                 TextEntry::make('amount_paise')->label(__('Amount'))->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),
             ]),
             InfoSection::make(__('Totals'))->columns(4)->schema([
                 TextEntry::make('charges_add_paise')->label(__('Charges added'))->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),
                 TextEntry::make('charges_less_paise')->label(__('Taken off'))->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),
+                TextEntry::make('bardana_paise')->label(__('Bardana and sewing'))->columnSpanFull()->visible(fn (QuickBill $r) => $r->bardana_mode !== null)
+                    ->state(fn (QuickBill $r) => $r->bardanaText().' = '.Money::paise($r->bardana_paise)->format().' — '.($r->bardana_mode === QuickBill::BARDANA_ADD
+                        ? __('added to the bill') : $r->bardana_kg.' kg '.__('taken off the weight given; the amount stays the same'))),
                 TextEntry::make('net_paise')->label(__('Bill total'))->weight('bold')->formatStateUsing(fn (int $state) => Units::paiseToRupees(abs($state)).($state < 0 ? ' ('.__('mill pays').')' : '')),
                 TextEntry::make('paid_paise')->label(__('Paid'))->formatStateUsing(fn (int $state, QuickBill $r) => Units::paiseToRupees($state).' · '.__('Balance').' '.Units::paiseToRupees($r->balancePaise())),
                 TextEntry::make('note')->label(__('Note'))->placeholder('—')->columnSpanFull(),
