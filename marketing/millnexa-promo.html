@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MillNexa promo</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root { --green:#217D25; --bright:#3FA60E; --gold:#F2B705; --ink:#0E1719; --ink2:#192327; --cream:#FFF8E6; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:1080px; height:1350px; background:var(--ink); overflow:hidden; font-family:Poppins, sans-serif; color:#fff; }
+  .poster { position:relative; width:1080px; height:1350px; overflow:hidden;
+    background:
+      radial-gradient(900px 600px at 85% 8%, rgba(242,183,5,.22), transparent 60%),
+      radial-gradient(800px 700px at 0% 100%, rgba(33,125,37,.45), transparent 60%),
+      linear-gradient(160deg, #14221F 0%, #0E1719 55%, #0A1210 100%); }
+  /* field lines */
+  .rows { position:absolute; left:-200px; right:-200px; bottom:-120px; height:520px; opacity:.16;
+    background:repeating-linear-gradient(100deg, transparent 0 34px, rgba(63,166,14,.9) 34px 37px);
+    transform:perspective(600px) rotateX(58deg); transform-origin:bottom; }
+  .grain { position:absolute; width:14px; height:30px; border-radius:50%;
+    background:linear-gradient(160deg, #FFE27A, var(--gold) 55%, #B98500); box-shadow:0 0 18px rgba(242,183,5,.45); }
+
+  header { position:absolute; top:58px; left:70px; right:70px; display:flex; justify-content:space-between; align-items:center; }
+  header img { height:92px; }
+  .pill { border:1.5px solid rgba(242,183,5,.6); color:var(--gold); padding:10px 20px; border-radius:40px; font-weight:600; font-size:19px; letter-spacing:.5px; }
+
+  .head { position:absolute; top:210px; left:70px; width:940px; }
+  .kicker { color:var(--bright); font-weight:700; letter-spacing:4px; font-size:20px; text-transform:uppercase; }
+  h1 { font-size:76px; line-height:1.08; font-weight:800; margin-top:14px; letter-spacing:-1.5px; }
+  h1 em { font-style:normal; background:linear-gradient(90deg, var(--gold), #FFD84D); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .urdu { font-family:'Noto Nastaliq Urdu', serif; direction:rtl; font-size:32px; line-height:1.9; color:var(--cream); opacity:.92; margin-top:6px; text-align:left; }
+
+  /* journey */
+  .journey { position:absolute; top:575px; left:70px; right:70px; height:230px; }
+  .track { position:absolute; top:62px; left:100px; right:100px; height:6px; border-radius:6px;
+    background:linear-gradient(90deg, var(--gold), var(--bright)); box-shadow:0 0 24px rgba(242,183,5,.5); }
+  .stops { position:absolute; inset:0; display:flex; justify-content:space-between; }
+  .stop { width:200px; text-align:center; }
+  .ic { width:128px; height:128px; margin:0 auto; border-radius:34px; display:grid; place-items:center;
+    background:linear-gradient(155deg, #1F3430, #132420); border:1.5px solid rgba(255,255,255,.12);
+    box-shadow:0 14px 34px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08); }
+  .stop.hot .ic { background:linear-gradient(155deg, var(--gold), #D99A00); border:none; }
+  .ic svg { width:64px; height:64px; }
+  .stop b { display:block; margin-top:16px; font-size:22px; font-weight:700; }
+  .stop span { display:block; font-size:16px; color:#A9BDB6; margin-top:2px; }
+
+  /* dashboard card */
+  .card { position:absolute; top:850px; left:70px; width:560px; height:320px; border-radius:30px; padding:30px 34px;
+    background:linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); border:1.5px solid rgba(255,255,255,.14);
+    box-shadow:0 30px 60px rgba(0,0,0,.45); backdrop-filter:blur(6px); }
+  .card h3 { font-size:18px; color:#A9BDB6; font-weight:500; letter-spacing:1px; text-transform:uppercase; }
+  .gauge { position:absolute; right:30px; top:28px; width:170px; height:170px; }
+  .big { font-size:60px; font-weight:800; margin-top:6px; line-height:1; }
+  .big small { font-size:24px; font-weight:600; color:var(--gold); margin-left:6px; }
+  .bars { position:absolute; left:34px; right:34px; bottom:30px; height:110px; display:flex; align-items:flex-end; gap:14px; }
+  .bars i { flex:1; border-radius:8px 8px 3px 3px; background:linear-gradient(180deg, var(--bright), var(--green)); opacity:.9; }
+  .bars i.g { background:linear-gradient(180deg, #FFD84D, var(--gold)); }
+
+  .feats { position:absolute; top:850px; left:660px; right:70px; display:flex; flex-direction:column; gap:14px; }
+  .feat { display:flex; align-items:center; gap:14px; padding:15px 18px; border-radius:18px; background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.10); font-size:19px; font-weight:600; }
+  .feat i { width:12px; height:12px; border-radius:50%; background:var(--gold); box-shadow:0 0 12px var(--gold); flex:none; }
+
+  footer { position:absolute; left:70px; right:70px; bottom:62px; display:flex; justify-content:space-between; align-items:center; }
+  .cta { background:linear-gradient(90deg, var(--gold), #FFD84D); color:#1B1400; font-weight:800; font-size:26px; padding:22px 40px; border-radius:60px;
+    box-shadow:0 14px 40px rgba(242,183,5,.4); }
+  .made { text-align:right; color:#A9BDB6; font-size:18px; line-height:1.5; }
+  .made b { color:#fff; font-size:21px; }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="rows"></div>
+  <!-- floating grains -->
+  <i class="grain" style="left:985px;top:200px;transform:rotate(25deg)"></i>
+  <i class="grain" style="left:1030px;top:290px;transform:rotate(-15deg) scale(.8)"></i>
+  <i class="grain" style="left:940px;top:170px;transform:rotate(55deg) scale(.65);opacity:.8"></i>
+  <i class="grain" style="left:1035px;top:420px;transform:rotate(10deg) scale(.55);opacity:.7"></i>
+  <i class="grain" style="left:40px;top:1200px;transform:rotate(-30deg) scale(.7);opacity:.6"></i>
+
+  <header>
+    <img src="../app/public/images/product/millnexa-logo-dark.png" alt="MillNexa">
+    <div class="pill">Smart Rice Mill Management</div>
+  </header>
+
+  <section class="head">
+    <div class="kicker">One app · the whole mill</div>
+    <h1>From paddy to profit,<br><em>every grain counted.</em></h1>
+    <p class="urdu">دھان سے چاول تک، ہر دانے کا حساب</p>
+  </section>
+
+  <section class="journey">
+    <div class="track"></div>
+    <div class="stops">
+      <div class="stop"><div class="ic"><svg viewBox="0 0 64 64" fill="none" stroke="#F2B705" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 40V20h30v20M34 28h12l10 10v2H34"/><circle cx="16" cy="44" r="6"/><circle cx="46" cy="44" r="6"/></svg></div><b>Gate</b><span>Truck & weighbridge</span></div>
+      <div class="stop"><div class="ic"><svg viewBox="0 0 64 64" fill="none" stroke="#F2B705" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 28L32 10l26 18v26H6z"/><path d="M20 54V36h24v18M20 44h24"/></svg></div><b>Godown</b><span>Paddy lots & stock</span></div>
+      <div class="stop"><div class="ic"><svg viewBox="0 0 64 64" fill="none" stroke="#F2B705" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="10"/><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13 13l6 6M45 45l6 6M13 51l6-6M45 19l6-6"/></svg></div><b>Mill</b><span>Batches & recovery</span></div>
+      <div class="stop hot"><div class="ic"><svg viewBox="0 0 64 64" fill="none" stroke="#1B1400" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 14h28l4 8v32H14V22z"/><path d="M14 22h36M26 34c4-6 8-6 12 0M24 42h16"/></svg></div><b>Rice</b><span>Sales & accounts</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>Today's recovery</h3>
+    <div class="big">68.4<small>% head rice</small></div>
+    <svg class="gauge" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="40" stroke="rgba(255,255,255,.1)" stroke-width="10" fill="none"/>
+      <circle cx="50" cy="50" r="40" stroke="#F2B705" stroke-width="10" fill="none" stroke-linecap="round"
+        stroke-dasharray="172 251" transform="rotate(-90 50 50)"/>
+      <text x="50" y="47" text-anchor="middle" fill="#fff" font-family="Poppins, sans-serif" font-weight="800" font-size="17">1.2%</text>
+      <text x="50" y="63" text-anchor="middle" fill="#A9BDB6" font-family="Poppins, sans-serif" font-size="9">loss</text>
+    </svg>
+    <div class="bars">
+      <i style="height:48%"></i><i style="height:62%"></i><i style="height:55%"></i><i style="height:74%"></i>
+      <i style="height:68%"></i><i style="height:86%"></i><i class="g" style="height:100%"></i>
+    </div>
+  </section>
+
+  <section class="feats">
+    <div class="feat"><i></i>Live stock in every godown</div>
+    <div class="feat"><i></i>Production batches & costing</div>
+    <div class="feat"><i></i>Accounts & 17 reports</div>
+    <div class="feat"><i></i>Secure app · English & اردو</div>
+  </section>
+
+  <footer>
+    <div class="cta">Book a free demo →</div>
+    <div class="made"><b>Built for Pakistan's rice mills</b><br>Web · Android · works across your team</div>
+  </footer>
+</div>
+</body>
+</html>
