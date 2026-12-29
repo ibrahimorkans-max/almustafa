@@ -5,10 +5,15 @@ declare(strict_types=1);
 use App\Domain\Accounts\PartyStatementReport;
 use App\Domain\Accounts\PrintedReceipts;
 use App\Domain\Accounts\PurchaseBillService;
+use App\Domain\Documents\DocumentVerifier;
 use App\Domain\Documents\RecordDocuments;
 use App\Domain\Documents\ScreenPrinter;
 use App\Domain\Gate\GatePasses;
+use App\Domain\Gate\GateService;
+use App\Domain\Gate\SlipRenderer;
 use App\Domain\Sales\QuickBills;
+use App\Domain\Sales\SalesBillService;
+use App\Domain\Sales\SalesDocuments;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Filament\Pages\PartyActivitiesPage;
 use App\Filament\Pages\PartyStatementPage;
@@ -18,6 +23,7 @@ use App\Filament\Resources\Accounts\PaymentResource\Pages\ListPayments;
 use App\Filament\Resources\Accounts\PurchaseBillResource\Pages\ListPurchaseBills;
 use App\Filament\Resources\Accounts\PurchaseBillResource\Pages\ViewPurchaseBill;
 use App\Filament\Resources\Accounts\VoucherResource\Pages\ListVouchers;
+use App\Filament\Resources\Gate\GateEntryResource\Pages\ViewGateEntry;
 use App\Filament\Resources\Gate\GatePassResource\Pages\ManageGatePasses;
 use App\Filament\Resources\Sales\QuickBillResource\Pages\ListQuickBills;
 use App\Filament\Resources\Sales\QuickBillResource\Pages\ViewQuickBill;
@@ -26,6 +32,8 @@ use App\Filament\Resources\Sales\SalesBillResource\Pages\ViewSalesBill;
 use App\Models\Accounts\Payment;
 use App\Models\Accounts\Voucher;
 use App\Models\AuditLog;
+use App\Models\Gate\GateEntry;
+use App\Models\Gate\GateEvent;
 use App\Models\Gate\GatePass;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -147,4 +155,28 @@ it('refuses odd numbers and people without the right, notices a repeated one, an
     $this->f->as($this->f->dispatcher);   // no ledger.post
     $voucher = Voucher::query()->where('type', '<>', 'sales')->first() ?? Voucher::query()->find($a->voucher_id);
     expect(PrintedReceipts::canSet($voucher))->toBeFalse();
+});
+
+it('keeps a printed receipt number and a typed date on the gate pass of a sales dispatch', function () {
+    $sale = $this->f->billFor($this->f->loadAndWeigh($this->f->order()));
+    $this->f->as($this->owner);
+    app(SalesBillService::class)->post($sale);
+    $date = $this->today->subDay();
+    $page = Livewire::test(ViewGateEntry::class, ['record' => $sale->gate_entry_id])
+        ->callAction('gatePass', ['pass_date' => $date->toDateString(), 'printed_receipt_no' => 'SGP-1'])->assertHasNoActionErrors();
+    $entry = GateEntry::query()->findOrFail($sale->gate_entry_id);
+    $pass = $entry->dispatchGatePass;
+    expect($pass->data['number'])->not->toBe('SGP-1')->and($pass->data['date'])->toBe($date->toDateString())->and($pass->printedReceipt->number)->toBe('SGP-1');
+    $page->assertSee('SGP-1')->callAction('printedReceipt', ['printed_receipt_no' => 'SGP-2'])->assertHasNoActionErrors()->assertSee('SGP-2');
+    expect($pass->fresh()->printedReceipt->number)->toBe('SGP-2')->and(app(SalesDocuments::class)->gatePassPdf($entry))->toStartWith('%PDF');
+
+    // The number can change later without spoiling the code already printed; the date is part of it.
+    $code = SlipRenderer::verificationCode($entry->id, $pass->data);
+    expect(app(DocumentVerifier::class)->verify($pass->data['number'], $code)['facts']['Date'])->toBe($date->format('d M Y'));
+
+    // A pass made before the date field keeps its day of issue; other steps of the vehicle have no receipt.
+    $old = new GateEvent(['event' => 'gate_pass_issued', 'data' => ['number' => 'X'], 'occurred_at' => $this->today->addHours(3)->utc()]);
+    expect($old->passDate()->toDateString())->toBe($this->today->toDateString())
+        ->and(PrintedReceipts::canSet($entry->events()->where('event', 'slip_issued')->first()))->toBeFalse()
+        ->and(fn () => app(GateService::class)->issueGatePass($entry, $this->today->addDay()->toDateString()))->toThrow(BusinessRuleViolation::class, 'future');
 });

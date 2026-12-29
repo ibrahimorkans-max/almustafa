@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -266,6 +267,16 @@ class GateEntry extends Model
     public function priceVersions(): HasMany
     {
         return $this->hasMany(GatePriceVersion::class)->orderBy('version');
+    }
+
+    /**
+     * The gate pass of a sales dispatch.
+     *
+     * @return HasOne<GateEvent, $this>
+     */
+    public function dispatchGatePass(): HasOne
+    {
+        return $this->hasOne(GateEvent::class)->where('event', 'gate_pass_issued');
     }
 
     /** @return HasMany<GateEvent, $this> */

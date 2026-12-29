@@ -14,6 +14,7 @@ use App\Models\Accounts\Payment;
 use App\Models\Accounts\PrintedReceipt;
 use App\Models\Accounts\PurchaseBill;
 use App\Models\Accounts\Voucher;
+use App\Models\Gate\GateEvent;
 use App\Models\Gate\GatePass;
 use App\Models\Sales\QuickBill;
 use App\Models\Sales\SalesBill;
@@ -32,12 +33,14 @@ final class PrintedReceipts
 
     public function __construct(private readonly ActorContext $actor, private readonly AuditLogger $audit) {}
 
-    public static function canSet(Payment|PurchaseBill|SalesBill|QuickBill|GatePass|Voucher $record): bool
+    public static function canSet(Payment|PurchaseBill|SalesBill|QuickBill|GatePass|GateEvent|Voucher $record): bool
     {
         $me = app(ActorContext::class)->account();
 
         return $me !== null && match (true) {
             $record instanceof GatePass => GatePasses::canIssue(),
+            // Of a vehicle's steps only the gate pass of a sales dispatch has a receipt.
+            $record instanceof GateEvent => $record->event === 'gate_pass_issued' && $me->hasPermission('gatepass.issue'),
             $record instanceof QuickBill => QuickBills::canCreate(),
             $record instanceof Payment => $me->hasPermission('payment.create'),
             default => $me->hasPermission('ledger.post'),
@@ -45,7 +48,7 @@ final class PrintedReceipts
     }
 
     /** Sets the number, or removes it when empty. A voucher made for a bill or payment shares that record's number. */
-    public function set(Payment|PurchaseBill|SalesBill|QuickBill|GatePass|Voucher $record, ?string $number): void
+    public function set(Payment|PurchaseBill|SalesBill|QuickBill|GatePass|GateEvent|Voucher $record, ?string $number): void
     {
         $record = $record instanceof Voucher ? $record->receiptOwner() : $record;
         if (! self::canSet($record)) {
@@ -75,7 +78,7 @@ final class PrintedReceipts
     }
 
     /** Whether another record of the same kind already has this record's receipt number (allowed, but worth a look). */
-    public function isRepeated(Payment|PurchaseBill|SalesBill|QuickBill|GatePass|Voucher $record): bool
+    public function isRepeated(Payment|PurchaseBill|SalesBill|QuickBill|GatePass|GateEvent|Voucher $record): bool
     {
         $record = $record instanceof Voucher ? $record->receiptOwner() : $record;
         $number = $record->printedReceipt?->number;

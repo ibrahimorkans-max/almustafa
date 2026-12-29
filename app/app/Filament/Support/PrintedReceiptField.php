@@ -9,9 +9,11 @@ use App\Domain\Shared\BusinessRuleViolation;
 use App\Models\Accounts\Payment;
 use App\Models\Accounts\PurchaseBill;
 use App\Models\Accounts\Voucher;
+use App\Models\Gate\GateEvent;
 use App\Models\Gate\GatePass;
 use App\Models\Sales\QuickBill;
 use App\Models\Sales\SalesBill;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
@@ -41,13 +43,16 @@ final class PrintedReceiptField
         return TextEntry::make('printedReceipt.number')->label(__('Printed receipt no.'))->placeholder('—');
     }
 
-    public static function header(): Action
+    /** @param  (Closure(Model): (Model|null))|null  $of  the record that carries the number, when it is not the page's own */
+    public static function header(?Closure $of = null): Action
     {
+        $of ??= fn (Model $record) => $record;
+
         return Action::make('printedReceipt')->label(__('Printed receipt no.'))->icon('heroicon-o-hashtag')->color('gray')
-            ->visible(fn (Model $record) => self::allowed($record))
-            ->fillForm(fn (Model $record) => [self::NAME => self::current($record)])
+            ->visible(fn (Model $record) => self::allowed($of($record)))
+            ->fillForm(fn (Model $record) => [self::NAME => ($r = $of($record)) !== null ? self::current($r) : null])
             ->form([self::input()])
-            ->action(fn (Model $record, array $data) => self::save($record, $data[self::NAME] ?? null, true));
+            ->action(fn (Model $record, array $data) => self::save($of($record) ?? abort(404), $data[self::NAME] ?? null, true));
     }
 
     public static function row(): TableAction
@@ -93,10 +98,10 @@ final class PrintedReceiptField
         }
     }
 
-    /** @phpstan-assert-if-true Payment|PurchaseBill|SalesBill|QuickBill|GatePass|Voucher $record */
+    /** @phpstan-assert-if-true Payment|PurchaseBill|SalesBill|QuickBill|GatePass|GateEvent|Voucher $record */
     private static function supported(?Model $record): bool
     {
         return $record instanceof Payment || $record instanceof PurchaseBill || $record instanceof SalesBill || $record instanceof QuickBill
-            || $record instanceof GatePass || $record instanceof Voucher;
+            || $record instanceof GatePass || $record instanceof GateEvent || $record instanceof Voucher;
     }
 }

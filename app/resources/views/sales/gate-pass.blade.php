@@ -11,8 +11,11 @@
 <table class="grid">
     <tr>
         <td class="label">Gate pass no.</td><td class="mono b">{{ $pass['number'] ?? '' }}</td>
-        <td class="label">Issued</td><td>{{ $issuedAt->timezone('Asia/Karachi')->format('d M Y H:i') }} PKT</td>
+        <td class="label">Date <span class="ur">تاریخ</span></td><td class="b">{{ $date->format('d M Y') }}<div class="small muted">Issued {{ $issuedAt->timezone('Asia/Karachi')->format('d M Y H:i') }} PKT</div></td>
     </tr>
+    @if ($receiptNo)
+        <tr><td class="label">Printed receipt no.</td><td colspan="3" class="mono b">{{ $receiptNo }}</td></tr>
+    @endif
     <tr>
         <td class="label">Vehicle</td><td class="mono b big">{{ $entry->vehicleLabel() }}</td>
         <td class="label">Driver</td><td>{{ $entry->driver_name ?? $entry->driver?->name ?? '—' }}</td>

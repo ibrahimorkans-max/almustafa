@@ -26,6 +26,7 @@ use App\Filament\Support\ApprovalNotice;
 use App\Filament\Support\AttachmentsPanel;
 use App\Filament\Support\NegotiationActions;
 use App\Filament\Support\PrintButton;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Filament\Support\WhatsAppFileButton;
 use App\Models\Gate\GateEntry;
@@ -42,6 +43,7 @@ use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -52,6 +54,7 @@ use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Enums\ActionSize;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -264,7 +267,16 @@ class ViewGateEntry extends ViewRecord
                     && $can('gatepass.issue') && $has($e, 'slip_issued') && ! $has($e, 'gate_pass_issued'))
                 ->requiresConfirmation()
                 ->modalDescription(__('Needs the posted tax invoice. The barrier lets the vehicle out only with a gate pass.'))
-                ->action(fn (GateEntry $e) => $this->run(fn (GateService $g) => $g->issueGatePass($e), 'Gate pass issued')),
+                ->form([
+                    DatePicker::make('pass_date')->label(__('Date'))->default(fn () => now('Asia/Karachi')->toDateString())->maxDate(fn () => now('Asia/Karachi')->toDateString())->required()
+                        ->helperText(__('Today, or type an earlier date.')),
+                    PrintedReceiptField::input(),
+                ])
+                ->action(fn (GateEntry $e, array $data) => $this->run(function (GateService $g) use ($e, $data): void {
+                    $pass = $g->issueGatePass($e, $data['pass_date'] ?? null);
+                    PrintedReceiptField::save($pass, $data[PrintedReceiptField::NAME] ?? null);
+                }, 'Gate pass issued')),
+            PrintedReceiptField::header(fn (Model $record) => $record instanceof GateEntry ? $record->dispatchGatePass : null),
             PrintButton::dialog('printGatePass', 'Print gate pass', fn (GateEntry $e) => [app(SalesDocuments::class)->gatePassPdf($e), 'gate-pass-'.str_replace('/', '-', (string) $e->number).'.pdf'])
                 ->visible(fn (GateEntry $e) => $has($e, 'gate_pass_issued')),
             Action::make('gatePassPdf')->label(__('Gate pass (PDF)'))->icon('heroicon-o-arrow-down-tray')->color('gray')

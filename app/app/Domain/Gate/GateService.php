@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Gate;
 
+use App\Domain\Accounts\PrintedReceipts;
 use App\Domain\Accounts\PurchaseBillService;
 use App\Domain\Approvals\SelfApproval;
 use App\Domain\Audit\AuditLogger;
@@ -1114,13 +1115,15 @@ final class GateService
 
     /**
      * Outbound: the document the vehicle leaves with. Needs the slip and the posted tax invoice,
-     * so goods never move without an invoice.
+     * so goods never move without an invoice. The pass carries a typed date (else today's) and, beside its own number,
+     * the number of the printed receipt.
      */
-    public function issueGatePass(GateEntry $entry): GateEvent
+    public function issueGatePass(GateEntry $entry, ?string $passDate = null, ?string $printedReceiptNo = null): GateEvent
     {
         $this->require('gatepass.issue');
+        $date = GatePasses::passDate($passDate);
 
-        return DB::transaction(function () use ($entry): GateEvent {
+        return DB::transaction(function () use ($entry, $date, $printedReceiptNo): GateEvent {
             $entry = $this->lock($entry);
             if ($entry->direction !== 'outbound' || $entry->dispatch_order_id === null) {
                 throw new BusinessRuleViolation('Gate passes are for dispatches.');
@@ -1138,7 +1141,11 @@ final class GateService
             $event = $this->appendEvent($entry, 'gate_pass_issued', [
                 'number' => $this->numbers->next(DocumentNumbers::GATE_PASS),
                 'invoice_number' => $bill->number, 'net_kg' => $entry->net_kg, 'bag_count' => $entry->bag_count,
+                'date' => $date->toDateString(),
             ], now(), true);
+            if (filled($printedReceiptNo)) {
+                app(PrintedReceipts::class)->set($event, $printedReceiptNo);
+            }
             $this->project($entry);
 
             return $event;

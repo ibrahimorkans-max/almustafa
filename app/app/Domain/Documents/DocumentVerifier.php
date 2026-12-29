@@ -126,6 +126,7 @@ final class DocumentVerifier
 
                 return ['type' => 'Gate pass', 'entity' => $pass->entity_id ?? $passEntry?->entity_id, 'facts' => [
                     'Gate pass' => $number, 'Vehicle' => (string) $passEntry?->registration_no,
+                    'Date' => $pass->passDate()->format('d M Y'),
                     'Issued' => $pass->occurred_at->timezone('Asia/Karachi')->format('d M Y H:i'),
                     'Net weight (kg)' => (string) ($pass->data['net_kg'] ?? ''), 'Invoice' => (string) ($pass->data['invoice_number'] ?? ''),
                 ]];

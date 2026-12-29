@@ -361,6 +361,9 @@ class GateEntryResource extends Resource
                 TextEntry::make('product.name')->label(__('Product / item'))->placeholder('—')
                     ->state(fn (GateEntry $record) => $record->itemLabel()),
                 TextEntry::make('bag_count')->label(__('Bags'))->placeholder('—'),
+                TextEntry::make('gate_pass_shown')->label(__('Gate pass'))->fontFamily('mono')->visible(fn (GateEntry $record) => $record->dispatchGatePass !== null)
+                    ->state(fn (GateEntry $record) => ($p = $record->dispatchGatePass) === null ? null : ($p->data['number'] ?? '').' · '.$p->passDate()->format('d M Y')),
+                TextEntry::make('dispatchGatePass.printedReceipt.number')->label(__('Printed receipt no.'))->placeholder('—')->visible(fn (GateEntry $record) => $record->dispatchGatePass !== null),
                 TextEntry::make('godown.name')->label(__('Unloaded into'))->placeholder('—'),
                 TextEntry::make('contractor.name')->label(__('Labour contractor'))->placeholder('—')
                     ->helperText(fn (GateEntry $record) => $record->contractor_party_id === null ? null : self::contractorChargeHint($record)),

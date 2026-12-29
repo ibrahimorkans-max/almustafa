@@ -70,6 +70,7 @@ final class SalesDocuments
         return $this->pdf->render('sales.gate-pass', [
             'title' => 'Gate pass '.($pass->data['number'] ?? ''),
             'entry' => $entry->loadMissing(['party', 'product', 'driver']), 'pass' => $pass->data, 'issuedAt' => $pass->occurred_at,
+            'date' => $pass->passDate(), 'receiptNo' => $pass->printedReceipt?->number,
         ], $entity, 'A5', (string) ($pass->data['number'] ?? ''), SlipRenderer::verificationCode($entry->id, $pass->data ?? []));
     }
 }

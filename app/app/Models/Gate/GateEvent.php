@@ -7,6 +7,9 @@ namespace App\Models\Gate;
 use App\Domain\Tenancy\BelongsToEntity;
 use App\Models\LoginAccount;
 use App\Support\Eloquent\AppendOnly;
+use App\Support\Eloquent\HasPrintedReceipt;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +36,7 @@ class GateEvent extends Model
 {
     use AppendOnly;
     use BelongsToEntity;
+    use HasPrintedReceipt;
     use HasUuids;
 
     public $timestamps = false;
@@ -64,6 +68,14 @@ class GateEvent extends Model
     public function scopeNewestFirst(Builder $query): void
     {
         $query->orderByDesc('occurred_at')->orderByDesc('recorded_at')->orderByRaw('COALESCE(seq, 0) DESC');
+    }
+
+    /** The date on a sales dispatch's gate pass: the one typed, else the day it was issued (passes made before the date field). */
+    public function passDate(): CarbonInterface
+    {
+        $typed = $this->data['date'] ?? null;
+
+        return is_string($typed) ? CarbonImmutable::parse($typed) : $this->occurred_at->copy()->timezone('Asia/Karachi');
     }
 
     /** @return BelongsTo<LoginAccount, $this> */

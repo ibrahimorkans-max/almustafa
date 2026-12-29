@@ -43,6 +43,22 @@ final class GatePasses
         return $me !== null && ($me->hasPermission('gatepass.issue') || $me->hasPermission('gate.entry'));
     }
 
+    /** The date on a gate pass: typed (an earlier day too), else today; never in the future. */
+    public static function passDate(?string $typed): CarbonImmutable
+    {
+        $today = CarbonImmutable::now('Asia/Karachi')->startOfDay();
+        try {
+            $date = filled($typed) ? CarbonImmutable::parse($typed, 'Asia/Karachi')->startOfDay() : $today;
+        } catch (InvalidFormatException) {
+            throw new BusinessRuleViolation('Give the date of the gate pass.');
+        }
+        if ($date->greaterThan($today)) {
+            throw new BusinessRuleViolation('The date of a gate pass cannot be in the future.');
+        }
+
+        return $date;
+    }
+
     /**
      * @param  array{party_id?: string|null, party_name?: string|null, vehicle_no: string, bag_count?: int|string|null, kg_per_bag?: string|int|float|null,
      *               goods?: string|null, purpose?: string|null, remarks?: string|null, gate_entry_id?: string|null,
@@ -71,16 +87,7 @@ final class GatePasses
         if ($perBag !== null && (preg_match('/^\d{1,6}(\.\d{1,3})?$/', $perBag) !== 1 || bccomp($perBag, '0', 3) <= 0)) {
             throw new BusinessRuleViolation('The weight per bag must be more than 0 kg (e.g. 50 or 25.5).');
         }
-        // The date on the pass: typed (an earlier day too), else today.
-        $today = CarbonImmutable::now('Asia/Karachi')->startOfDay();
-        try {
-            $date = filled($data['pass_date'] ?? null) ? CarbonImmutable::parse((string) $data['pass_date'], 'Asia/Karachi')->startOfDay() : $today;
-        } catch (InvalidFormatException) {
-            throw new BusinessRuleViolation('Give the date of the gate pass.');
-        }
-        if ($date->greaterThan($today)) {
-            throw new BusinessRuleViolation('The date of a gate pass cannot be in the future.');
-        }
+        $date = self::passDate($data['pass_date'] ?? null);
         $entry = filled($data['gate_entry_id'] ?? null) ? GateEntry::query()->find($data['gate_entry_id']) : null;
 
         return DB::transaction(function () use ($data, $party, $name, $vehicle, $bags, $perBag, $entry, $date): GatePass {
