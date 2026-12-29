@@ -6,6 +6,7 @@ namespace App\Domain\Accounts;
 
 use App\Domain\Auth\ActorContext;
 use App\Domain\Claims\ClaimService;
+use App\Domain\Gate\WeighModes;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Models\Accounts\PaymentAllocation;
 use App\Models\Accounts\PurchaseBill;
@@ -39,7 +40,8 @@ final class PurchaseBillService
             return $existing;
         }
         $slip = GateEvent::query()->where('gate_entry_id', $entry->id)->where('event', 'slip_issued')->first();
-        if ($slip === null || $entry->direction !== 'inbound' || $entry->sauda_id === null || ! ($slip->data['lab_accepted'] ?? false)) {
+        if ($slip === null || $entry->direction !== 'inbound' || $entry->sauda_id === null
+            || ! (($slip->data['lab_accepted'] ?? false) || ($slip->data['weigh_mode'] ?? null) === WeighModes::NO_LAB)) {
             return null;
         }
         /** @var Sauda $sauda */
@@ -80,6 +82,24 @@ final class PurchaseBillService
         ] + $amounts);
     }
 
+    /** The seller's discount on a draft bill, in paise (0 takes it off again); the net is worked out again. */
+    public function setDiscount(PurchaseBill $bill, int $discountPaise): PurchaseBill
+    {
+        $this->require('ledger.post');
+
+        return DB::transaction(function () use ($bill, $discountPaise): PurchaseBill {
+            $bill = $this->lock($bill, PurchaseBill::DRAFT);
+            if ($discountPaise < 0 || $discountPaise >= $bill->gross_paise - $bill->rate_cut_paise) {
+                throw new BusinessRuleViolation('The discount must be less than the bill.');
+            }
+            $raw = $bill->gross_paise - $bill->rate_cut_paise - $discountPaise;
+            $net = config('ricemill.accounts.round_bills_to_rupee') ? intdiv($raw + 50, 100) * 100 : $raw;
+            $bill->forceFill(['discount_paise' => $discountPaise, 'round_off_paise' => $net - $raw, 'net_paise' => $net])->save();
+
+            return $bill;
+        });
+    }
+
     public function post(PurchaseBill $bill, ?string $note = null): PurchaseBill
     {
         $this->require('ledger.post');
@@ -101,6 +121,7 @@ final class PurchaseBillService
             $lines = [
                 ['account' => $this->chart->system('purchase_paddy'), 'dr' => $bill->gross_paise, 'memo' => $memo],
                 ['account' => $this->chart->system('rate_cut'), 'cr' => $bill->rate_cut_paise, 'memo' => 'Quality rate cut'],
+                ['account' => $this->chart->system('purchase_discount'), 'cr' => $bill->discount_paise, 'memo' => 'Discount'],
                 ['account' => $this->chart->partyLedger($party), 'cr' => $bill->net_paise, 'bill_id' => $bill->id, 'memo' => $memo],
                 ['account' => $this->chart->system('wht_payable'), 'cr' => $bill->wht_paise, 'memo' => 'Income tax withheld u/s 153'],
             ];

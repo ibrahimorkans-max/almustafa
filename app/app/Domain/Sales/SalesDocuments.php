@@ -58,7 +58,7 @@ final class SalesDocuments
             'number' => $bill->number, 'bill_date' => $bill->bill_date->toDateString(), 'party_id' => $bill->party_id,
             'quantity_kg' => (string) $bill->quantity_kg, 'taxable_paise' => $bill->taxable_paise, 'sales_tax_paise' => $bill->sales_tax_paise,
             'further_tax_paise' => $bill->further_tax_paise, 'total_paise' => $bill->total_paise,
-        ]);
+        ] + ($bill->discount_paise > 0 ? ['discount_paise' => $bill->discount_paise] : []));
     }
 
     public function gatePassPdf(GateEntry $entry): string

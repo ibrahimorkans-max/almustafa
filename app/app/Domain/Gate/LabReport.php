@@ -7,6 +7,7 @@ namespace App\Domain\Gate;
 use App\Models\Gate\GateEntry;
 use App\Models\Gate\GateEvent;
 use App\Models\Gate\LabTest;
+use App\Support\TenantFeatureFlags;
 
 /**
  * A vehicle's lab report as printed and shown: each lab test's result against its standard and grace
@@ -38,9 +39,11 @@ final class LabReport
             default => 'pending',
         };
 
+        $hidden = TenantFeatureFlags::hidesLabTests($entry->entity_id);   // the figures are not shown; the decision still counts
+
         return [
-            'test' => $test,
-            'rows' => array_values((array) ($test->evaluation ?? [])),
+            'test' => $hidden ? null : $test,
+            'rows' => $hidden ? [] : array_values((array) ($test->evaluation ?? [])),
             'decision' => $decision,
             'rejected_reason' => $rejected !== null ? (string) ($rejected->data['note'] ?? 'Rejected by the lab') : null,
             'accepted_reason' => $accepted !== null ? ($accepted->data['note'] ?? null) : null,

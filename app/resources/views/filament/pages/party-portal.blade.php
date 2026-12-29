@@ -73,7 +73,7 @@
         <div class="overflow-x-auto">
             @if ($tab === 'vehicles')
                 <table class="w-full">
-                    <thead><tr><th class="{{ $th }}">{{ __('Date') }}</th><th class="{{ $th }}">{{ __('Token') }}</th><th class="{{ $th }}">{{ __('Vehicle') }}</th><th class="{{ $th }}">{{ __('Item') }}</th><th class="{{ $th }} text-right">{{ __('Loaded kg') }}</th><th class="{{ $th }} text-right">{{ __('Empty kg') }}</th><th class="{{ $th }} text-right">{{ __('Net kg') }}</th><th class="{{ $th }} text-right">{{ __('Payable kg') }}</th><th class="{{ $th }}">{{ __('Lab') }}</th><th class="{{ $th }}">{{ __('Status') }}</th></tr></thead>
+                    <thead><tr><th class="{{ $th }}">{{ __('Date') }}</th><th class="{{ $th }}">{{ __('Token') }}</th><th class="{{ $th }}">{{ __('Vehicle') }}</th><th class="{{ $th }}">{{ __('Item') }}</th><th class="{{ $th }} text-right">{{ __('Loaded kg') }}</th><th class="{{ $th }} text-right">{{ __('Empty kg') }}</th><th class="{{ $th }} text-right">{{ __('Net kg') }}</th><th class="{{ $th }} text-right">{{ __('Payable kg') }}</th>@unless (\App\Support\TenantFeatureFlags::hidesLabTests())<th class="{{ $th }}">{{ __('Lab') }}</th>@endunless<th class="{{ $th }}">{{ __('Status') }}</th></tr></thead>
                     <tbody>
                         @forelse ($st['vehicles'] as $v)
                             <tr class="border-t border-gray-100 dark:border-white/5">
@@ -85,7 +85,7 @@
                                 <td class="{{ $td }} text-right">{{ $kg($v['tare']) }}</td>
                                 <td class="{{ $td }} text-right font-semibold">{{ $kg($v['net']) }}</td>
                                 <td class="{{ $td }} text-right">{{ $kg($v['payable']) }}</td>
-                                <td class="{{ $td }}">{{ $v['lab'] ?? '—' }}</td>
+                                @unless (\App\Support\TenantFeatureFlags::hidesLabTests())<td class="{{ $td }}">{{ $v['lab'] ?? '—' }}</td>@endunless
                                 <td class="{{ $td }}">{{ $v['status'] }}</td>
                             </tr>
                         @empty
@@ -95,19 +95,20 @@
                 </table>
             @elseif ($tab === 'entries')
                 <table class="w-full">
-                    <thead><tr><th class="{{ $th }}">{{ __('Date') }}</th><th class="{{ $th }}">{{ __('Entry') }}</th><th class="{{ $th }}">{{ __('Details') }}</th><th class="{{ $th }} text-right">{{ __('You owe (debit)') }}</th><th class="{{ $th }} text-right">{{ __('We owe (credit)') }}</th><th class="{{ $th }} text-right">{{ __('Balance') }}</th></tr></thead>
+                    <thead><tr><th class="{{ $th }}">{{ __('Date') }}</th><th class="{{ $th }}">{{ __('Entry') }}</th><th class="{{ $th }}">{{ __('Details') }}</th><th class="{{ $th }}">{{ __('Product') }}</th><th class="{{ $th }} text-right">{{ __('You owe (debit)') }}</th><th class="{{ $th }} text-right">{{ __('We owe (credit)') }}</th><th class="{{ $th }} text-right">{{ __('Balance') }}</th></tr></thead>
                     <tbody>
                         @forelse ($st['entries'] as $e)
                             <tr class="border-t border-gray-100 dark:border-white/5">
                                 <td class="{{ $td }}">{{ \Carbon\Carbon::parse($e['date'])->format('d M Y') }}</td>
-                                <td class="{{ $td }} font-mono">{{ $e['number'] }}</td>
+                                <td class="{{ $td }} font-mono">{{ $e['number'] }}@if ($e['receipt_no'] ?? null)<div class="text-xs text-gray-500">{{ __('Printed receipt no.') }} {{ $e['receipt_no'] }}</div>@endif</td>
                                 <td class="{{ $td }}">{{ $e['what'] }}</td>
+                                <td class="{{ $td }}">{{ $e['product'] ?? '' }}</td>
                                 <td class="{{ $td }} text-right">{{ $e['dr'] ? $money($e['dr']) : '' }}</td>
                                 <td class="{{ $td }} text-right">{{ $e['cr'] ? $money($e['cr']) : '' }}</td>
                                 <td class="{{ $td }} text-right">{{ $e['balance'] < 0 ? 'We owe '.$money(-$e['balance']) : ($e['balance'] > 0 ? 'You owe '.$money($e['balance']) : 'Settled') }}</td>
                             </tr>
                         @empty
-                            <tr><td class="{{ $td }} text-gray-500" colspan="6">{{ __('No account entries yet.') }}</td></tr>
+                            <tr><td class="{{ $td }} text-gray-500" colspan="7">{{ __('No account entries yet.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>

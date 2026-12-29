@@ -12,6 +12,7 @@ use App\Filament\Support\QuickLabTest;
 use App\Models\Gate\GateEntry;
 use App\Models\Gate\LabTest;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -49,7 +50,16 @@ class LabTestEntryPage extends Page implements HasForms
     {
         $user = Filament::auth()->user();
 
-        return $user instanceof LoginAccount && $user->hasPermission('lab.test');
+        if (! $user instanceof LoginAccount) {
+            return false;
+        }
+
+        // Check per-feature flags (lab tests)
+        if (TenantFeatureFlags::hidesLabTests()) {
+            return false;
+        }
+
+        return $user->hasPermission('lab.test');
     }
 
     public function mount(?string $entry = null): void

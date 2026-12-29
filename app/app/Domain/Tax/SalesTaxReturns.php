@@ -71,7 +71,7 @@ final class SalesTaxReturns
             $rows[] = [
                 'supplier' => $party->legal_name ?? $party->name, 'ntn' => $party->ntn, 'cnic' => $party->cnic, 'filer' => $bill->wht_filer,
                 'bill' => (string) ($bill->snapshot['gate_entry_number'] ?? $bill->id), 'date' => $bill->bill_date->toDateString(),
-                'gross' => $bill->gross_paise - $bill->rate_cut_paise, 'base' => $bill->wht_base_paise, 'rate_bp' => $bill->wht_rate_bp, 'tax' => $bill->wht_paise,
+                'gross' => $bill->gross_paise - $bill->rate_cut_paise - $bill->discount_paise, 'base' => $bill->wht_base_paise, 'rate_bp' => $bill->wht_rate_bp, 'tax' => $bill->wht_paise,
             ];
         }
 

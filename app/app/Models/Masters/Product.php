@@ -108,7 +108,7 @@ class Product extends MasterModel
             'tax_rate_id' => ['nullable', 'uuid', Rule::exists('tax_rates', 'id')->where('entity_id', $entity)],
             'brand_id' => ['nullable', 'uuid', Rule::exists('brands', 'id')->where('entity_id', $entity)],
             'sale_unit' => ['required', Rule::in(self::SALE_UNITS)],
-            'bag_weight_kg' => ['nullable', 'required_if:sale_unit,bag', 'regex:/^\d{1,6}(\.\d{1,3})?$/'],
+            'bag_weight_kg' => ['nullable', 'regex:/^\d{1,6}(\.\d{1,3})?$/'],
             'is_stock_item' => ['sometimes', 'boolean'],
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
             'default_godown_id' => ['nullable', 'uuid', Rule::exists('godowns', 'id')->where('entity_id', $entity)],

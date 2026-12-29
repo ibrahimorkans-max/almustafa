@@ -25,6 +25,7 @@ use App\Models\Production\ProductionBatch;
 use App\Models\Sales\DispatchOrder;
 use App\Models\Sales\QuickBill;
 use App\Models\Sales\QuickBillLine;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\AmountInWords;
 use App\Support\Values\Money;
 use Carbon\CarbonImmutable;
@@ -91,7 +92,8 @@ final class RecordDocuments
 
         return [
             'title' => mb_strtoupper(str_replace('_', ' ', $v->type)).' VOUCHER', 'titleUr' => 'واؤچر', 'small' => false,
-            'fields' => [['Voucher no.', $v->number], ['Date', $v->voucher_date->format('d M Y')], ['Narration', $v->narration ?? '—']],
+            'fields' => [['Voucher no.', $v->number], ['Date', $v->voucher_date->format('d M Y')], ['Narration', $v->narration ?? '—'],
+                ...(($receipt = $v->receiptOwner()->printedReceipt?->number) !== null ? [['Printed receipt no.', $receipt]] : [])],
             'table' => [
                 'columns' => ['#', 'Account', 'Memo', 'Debit (Rs)', 'Credit (Rs)'], 'right' => [3, 4],
                 'rows' => $lines->map(fn (VoucherLine $l) => [$l->line_no, $l->account->code.' · '.$l->account->name, $l->memo ?? '',
@@ -162,7 +164,7 @@ final class RecordDocuments
                 Money::paise((int) round((float) $maund * $s->rate_paise_per_maund))->grouped(),
             ]]],
             'notes' => array_values(array_filter([
-                $s->quality_terms ? 'Quality: '.collect($s->quality_terms)->map(fn ($v, $k) => str_replace('_', ' ', (string) $k).' '.rtrim(rtrim(number_format(((int) $v) / 100, 2), '0'), '.').' %')->implode(', ') : null,
+                $s->quality_terms && ! TenantFeatureFlags::hidesLabTests($s->entity_id) ? 'Quality: '.collect($s->quality_terms)->map(fn ($v, $k) => str_replace('_', ' ', (string) $k).' '.rtrim(rtrim(number_format(((int) $v) / 100, 2), '0'), '.').' %')->implode(', ') : null,
                 $s->brokerage_paise_per_maund ? 'Brokerage: '.Money::paise($s->brokerage_paise_per_maund)->format().' per maund' : null,
             ])),
             'signs' => [['Made by', 'تیار کنندہ', $this->name($s->created_by)], ['Approved by (second person)', 'منظور کنندہ', $this->name($s->approved_by)], [$sale ? 'Buyer' : 'Seller', $sale ? 'خریدار' : 'فروخت کنندہ']],
@@ -224,9 +226,15 @@ final class RecordDocuments
             $rows[] = ['Bardana and sewing: '.$b->bardanaText().' = '.Money::paise($b->bardana_paise)->format().', taken as weight', (string) $b->bardana_bags,
                 '', number_format((float) $b->bardana_kg, 2), '', '', '', '—'];
         }
+        if ($b->discount_paise > 0) {
+            $rows[] = ['− Discount', '', '', '', '', '', '', '-'.Money::paise($b->discount_paise)->grouped()];
+        }
         $fields = [['Bill no.', $b->number], ['Date and time', $b->billed_at->timezone('Asia/Karachi')->format('d M Y, h:i A')],
             [$b->kind === 'purchase' ? 'Seller' : 'Party / customer', $b->customer().($b->customer_phone ? " ({$b->customer_phone})" : '')],
             ['Vehicle', trim((QuickBill::VEHICLES[$b->vehicle_type] ?? '').' '.($b->vehicle_no ?? '')) ?: '—'], ['Payment', $status]];
+        if ($b->printedReceipt !== null) {
+            $fields[] = ['Printed receipt no.', $b->printedReceipt->number];
+        }
         if ($b->sauda !== null) {
             $fields[] = ['Sauda', $b->sauda->number];
         }

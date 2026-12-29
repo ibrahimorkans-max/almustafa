@@ -11,6 +11,7 @@ use App\Domain\Approvals\SelfApproval;
 use App\Domain\Gate\GatePolicy;
 use App\Domain\Gate\GateService;
 use App\Domain\Gate\LabStandards;
+use App\Domain\Gate\LiveCapture;
 use App\Domain\Gate\ManualWeighing;
 use App\Domain\Gate\ManualWeight;
 use App\Domain\Gate\SlipRenderer;
@@ -18,6 +19,7 @@ use App\Domain\Gate\WeighModes;
 use App\Domain\Hr\ContractorVehicles;
 use App\Domain\Sales\SalesDocuments;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Gate\GateEntryResource;
 use App\Filament\Resources\Hr\ContractorBillResource;
 use App\Filament\Support\ApprovalNotice;
@@ -35,6 +37,8 @@ use App\Models\Hr\ContractorRate;
 use App\Models\LoginAccount;
 use App\Models\Masters\Godown;
 use App\Models\Masters\Party;
+use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
@@ -46,10 +50,10 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Get;
 use Filament\Notifications\Notification;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Enums\ActionSize;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * One vehicle visit. Weights are NOT typed here: they arrive from the weighbridge indicator
@@ -57,7 +61,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ViewGateEntry extends ViewRecord
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = GateEntryResource::class;
 
@@ -185,7 +189,7 @@ class ViewGateEntry extends ViewRecord
                 ->form([
                     Select::make('contractor_party_id')->label(__('Contractor'))->required()->searchable()->options(fn () => ContractorBillResource::contractors())
                         ->helperText(__('Once linked, the vehicle stays with this contractor.')),
-                    Select::make('work')->options(\App\Support\Locales::options(ContractorRate::WORK))->required(),
+                    Select::make('work')->options(Locales::options(ContractorRate::WORK))->required(),
                 ])
                 ->action(fn (GateEntry $e, array $data) => $this->run(fn () => app(ContractorVehicles::class)->assign([$e],
                     Party::query()->findOrFail($data['contractor_party_id']), (string) $data['work']), 'Contractor linked')),
@@ -290,16 +294,18 @@ class ViewGateEntry extends ViewRecord
                 ->visible(fn (GateEntry $e) => $e->token_no !== null || $e->token_serial !== null),
             AttachmentsPanel::action(),
             // A weight the vehicle already has (another kanta's slip): typed now, used when its step comes.
-            Action::make('knownWeight')->label(__('Enter a weight it already has'))->icon('heroicon-o-pencil-square')->color('gray')
+            Action::make('knownWeight')->label(fn () => TenantFeatureFlags::hidesWeightScale() ? __('Enter weight') : __('Enter a weight it already has'))->icon('heroicon-o-pencil-square')
+                ->color(fn () => TenantFeatureFlags::hidesWeightScale() ? 'primary' : 'gray')
                 ->visible(fn (GateEntry $e) => $e->isOpen() && ManualWeighing::enabled($e->entity_id) && ManualWeighing::allowed($this->me()))
-                ->modalDescription(__('The empty or loaded weight this vehicle already has, e.g. from another weighbridge\'s slip. If it is the next weight it counts now; otherwise it is used by itself when the vehicle reaches that step. The other weight comes from the weighbridge. Marked "typed by hand" and sent to the weight checks.'))
+                ->modalDescription(fn () => TenantFeatureFlags::hidesWeightScale() ? null : __('The empty or loaded weight this vehicle already has, e.g. from another weighbridge\'s slip. If it is the next weight it counts now; otherwise it is used by itself when the vehicle reaches that step. The other weight comes from the weighbridge. Marked "typed by hand" and sent to the weight checks.'))
+                ->fillForm(fn (GateEntry $e) => ['kind' => TenantFeatureFlags::hidesWeightScale() ? (LiveCapture::nextKind($e) ?? 'gross') : 'tare'])
                 ->form([
                     Radio::make('kind')->label(__('Which weight'))->required()->default('tare')
                         ->options(['tare' => __('Empty weight (tare)'), 'gross' => __('Loaded weight (gross)')]),
                     TextInput::make('weight_kg')->label(__('Weight (kg)'))->required()->regex(Units::DECIMAL_3)->suffix('kg'),
                     Textarea::make('reason')->label(__('Reason (optional)'))->maxLength(500)
-                        ->placeholder(__('e.g. empty weight from Kanta 2, slip no. 4512')),
-                    FileUpload::make('slip')->label(__('Slip or evidence (photo or PDF, optional)'))->storeFiles(false)
+                        ->placeholder(__('e.g. empty weight from Kanta 2, slip no. 4512'))->hidden(fn () => TenantFeatureFlags::hidesWeightScale()),
+                    FileUpload::make('slip')->label(__('Slip or evidence (photo or PDF, optional)'))->storeFiles(false)->hidden(fn () => TenantFeatureFlags::hidesWeightScale())
                         ->acceptedFileTypes(['image/jpeg', 'image/png', 'application/pdf'])->maxSize(20480),
                 ])
                 ->action(function (GateEntry $e, array $data): void {

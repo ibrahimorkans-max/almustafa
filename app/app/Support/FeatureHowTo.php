@@ -55,7 +55,7 @@ final class FeatureHowTo
         ],
         'GatePassResource' => [
             'how' => 'A loaded vehicle may leave only with a gate pass, issued after its second weight and dispatch.',
-            'steps' => ['Open the dispatched vehicle.', 'Issue the gate pass and print it for the driver.', 'The gate keeper checks the pass when the vehicle leaves.'],
+            'steps' => ['Open the dispatched vehicle.', 'Issue the gate pass and print it for the driver.', 'The gate keeper checks the pass when the vehicle leaves.', 'The date is today; an earlier date can be typed.', 'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.', 'To print a day: open the filter, choose Today, Yesterday, Day before yesterday or custom dates, then press Print.'],
         ],
         // ── Procurement ───────────────────────────────────────────────────────
         'SaudaResource' => [
@@ -70,7 +70,7 @@ final class FeatureHowTo
         ],
         'StockReportPage' => [
             'how' => 'Reads the stock ledger, where every gate receipt, quick bill, dispatch, milling input and output, transfer and adjustment is written. For the dates you choose it shows opening, in, out and closing, in kg and maund (40 kg).',
-            'steps' => ['Choose From and To dates.', 'Choose Paddy, Rice or everything, and a godown if you want one.', 'Tick "Each godown separately" to see godown by godown.', 'Each section has a total row at the bottom.'],
+            'steps' => ['Choose a period, or type From and To with the date and time.', 'Choose Paddy, Rice or everything, and a godown if you want one.', 'Tick "Each godown separately" to see godown by godown.', 'Each section has a total row at the bottom.', 'Press Print for the report of the dates and times you chose.'],
             'words' => 'stock report paddy rice opening closing godown maund',
         ],
         'StockEntryResource' => [
@@ -106,6 +106,8 @@ final class FeatureHowTo
                 'Vehicle: choose the type (truck, tractor, bike, by hand …), number and driver; for Weighing type both weights.',
                 'Add a line for each product or variety: godown, bags, weight, empty/bardana, deduction per bag, other deduction and rate per maund. The price fills from the price list; change it if needed.',
                 'Add charges: vehicle rent, labour, loading, commission — "Add" if the party pays it, "Less" if it is taken off.',
+                'Discount: type the rupees taken off the bill, if any.',
+                'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.',
                 'Payment: type what is paid now, how (cash, cheque …) and into which cash or bank account. Leave it empty for credit.',
                 'Save and print. Later, open the bill and press "Receive payment" or "Pay the party" for the rest.',
                 'A wrong bill: open it and press "Cancel this bill" with a reason. Money, stock and the sauda quantity are reversed.',
@@ -125,12 +127,12 @@ final class FeatureHowTo
         ],
         'SalesBillResource' => [
             'how' => 'A full sales tax invoice for a buyer, made from dispatches. For small or on-the-spot bills use Quick bills.',
-            'steps' => ['Press "New sales bill", pick the buyer and the dispatches.', 'Check rates and tax, then post it to the books and print.'],
+            'steps' => ['Press "New sales bill", pick the buyer and the dispatches.', 'Press "Discount" on the draft to take rupees off the bill.', 'Check rates and tax, then post it to the books and print.', 'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.', 'To print a day: open the filter, choose Today, Yesterday, Day before yesterday or custom dates, then press Print.'],
         ],
         // ── Accounts ──────────────────────────────────────────────────────────
         'PaymentResource' => [
             'how' => 'Money the mill pays to a party: against their bills (oldest first) or on account, as an advance. A payment is requested, approved where the rules need it, then paid; the payee\'s bank details are frozen on it. Money received from a party is entered in Vouchers → "Receipt from party", or on the Quick bill.',
-            'steps' => ['Press "New payment".', 'Choose the party, how (cash, cheque, IBFT, Raast, RTGS, pay order …) and the cash or bank account it is paid from.', 'Type the amount and tick the bills it settles; leave them unticked to pay an advance on account.', 'Save. When approved and paid, the payment voucher is posted and the party\'s balance changes.'],
+            'steps' => ['Press "New payment".', 'Choose the party, how (cash, cheque, IBFT, Raast, RTGS, pay order …) and the cash or bank account it is paid from.', 'Type the amount and tick the bills it settles; leave them unticked to pay an advance on account.', 'Save. When approved and paid, the payment voucher is posted and the party\'s balance changes.', 'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.', 'To print a day: open the filter, choose Today, Yesterday, Day before yesterday or custom dates, then press Print.'],
             'words' => 'pay party payment advance cheque cash bank transfer',
         ],
         'VoucherResource' => [
@@ -140,7 +142,7 @@ final class FeatureHowTo
         ],
         'PurchaseBillResource' => [
             'how' => 'The purchase bill of a paddy vehicle bought through the gate: accepted weight after the lab deductions × rate.',
-            'steps' => ['Open the vehicle\'s bill after its second weight.', 'Check the weight, deductions and rate; add a manual deduction if agreed.', 'Post it; pay it fully, partly or later from Payments.'],
+            'steps' => ['Open the vehicle\'s bill after its second weight.', 'Check the weight, deductions and rate; add a manual deduction if agreed.', 'Press "Discount" on the draft to take rupees off the bill.', 'Post it; pay it fully, partly or later from Payments.', 'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.', 'To print a day: open the filter, choose Today, Yesterday, Day before yesterday or custom dates, then press Print.'],
         ],
         'ExpenseResource' => [
             'how' => 'Day-to-day expenses and other income, each posted to the account of its category.',
@@ -152,7 +154,12 @@ final class FeatureHowTo
         ],
         'PartyTransactionsPage' => [
             'how' => 'All of one party\'s bills, payments and vouchers in date order with a running balance.',
-            'steps' => ['Choose the party and the dates.', 'Open any row to see the bill or voucher.'],
+            'steps' => ['Choose the party and the dates.', 'Open any row to see the bill or voucher.', 'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.'],
+        ],
+        'PartyActivitiesPage' => [
+            'how' => 'Every record of the party and every change to it, newest first: who did what and when. Old records entered from the paper registers show here too, and those about money also show on the party statement.',
+            'steps' => ['Choose the party.', 'Choose one kind of activity, dates or a word to search, if you want.', 'Click a number to open the bill, voucher or vehicle.', 'Press Print for the list as shown.'],
+            'words' => 'party activity history audit log who changed old records',
         ],
         'PartyBalancesPage' => [
             'how' => 'Worked out from the books for every party: what they owe the mill (receivable) and what the mill owes them (payable), with the last money in and out and how many bills are unpaid.',
@@ -161,7 +168,7 @@ final class FeatureHowTo
         ],
         'PartyStatementPage' => [
             'how' => 'A party\'s account for a period, ready to print or send on WhatsApp.',
-            'steps' => ['Choose the party and dates.', 'Print it, download it or send it.'],
+            'steps' => ['Choose the party and dates.', 'Press "From the first entry" to see the whole account, old records included.', 'Each entry shows the product it was for.', 'Print it, download it or send it.'],
         ],
         // ── HR ────────────────────────────────────────────────────────────────
         'EmployeeResource' => [
@@ -1029,8 +1036,9 @@ final class FeatureHowTo
             'how' => 'Platform-wide security rules for every mill (passwords, sessions, sign-in checks).',
             'steps' => [
                 'Change a rule and save.',
+                'On a test computer only: "Testing mode" stops the extra sign-in checks for 8 hours. It does not exist on the live system.',
             ],
-            'words' => 'security settings, platform security',
+            'words' => 'security settings, platform security, testing mode',
         ],
         'WeighmentModesPage' => [
             'how' => 'Which weighing and lab modes each company or mill may use (weigh first, lab first, no lab …), with the history of changes.',
@@ -1108,6 +1116,14 @@ final class FeatureHowTo
     public static function for(string $class): ?array
     {
         $entry = self::ALL[class_basename($class)] ?? null;
+
+        if ($entry !== null) {
+            // Nothing of a feature the SaaS owner hid from this customer.
+            $entry['steps'] = array_values(array_filter($entry['steps'], fn (string $s) => ! TenantFeatureFlags::speaksOfHidden($s)));
+            if (TenantFeatureFlags::speaksOfHidden($entry['how'])) {
+                $entry['how'] = FeatureDescriptions::for($class) ?? '';
+            }
+        }
 
         return $entry === null ? null : ['how' => Locales::word($entry['how']), 'steps' => array_map(Locales::word(...), $entry['steps'])];
     }

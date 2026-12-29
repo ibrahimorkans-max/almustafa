@@ -212,6 +212,9 @@ final class PaperRecords
                 case 'sale':
                     $purchase = $kind === 'purchase';
                     $product = filled($data['product_id'] ?? null) ? $this->product($data['product_id']) : null;
+                    if ($product !== null) {
+                        $details['product'] = $product->name;   // shown on the party's statement
+                    }
                     $default = $purchase ? 'purchase_paddy' : ($product?->category === 'by_product' ? 'sales_byproduct' : 'sales_rice');
                     $ledger = filled($data['account_id'] ?? null) ? $this->ledger($data['account_id'], '') : $this->chart->system($default);
                     $partyLedger = $this->chart->partyLedger($party);

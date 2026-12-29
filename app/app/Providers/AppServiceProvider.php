@@ -22,6 +22,7 @@ use App\Domain\Ops\OpsAlerts;
 use App\Domain\Saas\CustomerAccess;
 use App\Domain\Saas\DataVisibility;
 use App\Domain\Saas\PlanLimits;
+use App\Domain\Security\TestingMode;
 use App\Domain\Sync\SyncRegistry;
 use App\Domain\Tenancy\Exceptions\MissingTenantContext;
 use App\Domain\Tenancy\TenantContext;
@@ -56,6 +57,7 @@ use App\Models\Production;
 use App\Models\Sales\DispatchOrder;
 use App\Models\Sales\SalesBill;
 use App\Policies;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\StaticAction;
 use Filament\Forms\Components\Component;
 use Filament\Forms\Components\FileUpload;
@@ -103,9 +105,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(Mailbox::class, ProviderMailbox::class);
 
         // Per request / per job state (flushed between Octane requests and queue jobs).
+        $this->app->scoped(TestingMode::class);
         $this->app->scoped(TenantContext::class);
         $this->app->scoped(GatePolicy::class);
         $this->app->scoped(WeighModes::class);
+        $this->app->scoped(TenantFeatureFlags::class);
         $this->app->scoped(SenderIdentities::class);
         $this->app->scoped(PlanLimits::class);
         $this->app->scoped(CustomerAccess::class);

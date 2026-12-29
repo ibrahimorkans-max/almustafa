@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Domain\Access\PermissionCatalog;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\RoleResource\Pages;
 use App\Models\Role;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Infolists\Components\Section;
 use Filament\Infolists\Components\TextEntry;
@@ -19,7 +21,7 @@ use Filament\Tables\Table;
 
 class RoleResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Role::class;
 
@@ -41,8 +43,9 @@ class RoleResource extends Resource
     public static function permissionOptionsByModule(): array
     {
         $grouped = [];
-        foreach (PermissionCatalog::PERMISSIONS as $code => $def) {
-            $label = $def[1].' ('.$code.')'.(($def[2] ?? false) ? ' — confidential' : '');
+        foreach (array_diff_key(PermissionCatalog::PERMISSIONS, array_flip(TenantFeatureFlags::hiddenRights())) as $code => $def) {
+            $name = $code === 'weighment.capture' && TenantFeatureFlags::hidesWeightScale() ? 'Issue weighment slips' : $def[1];
+            $label = $name.' ('.$code.')'.(($def[2] ?? false) ? ' — confidential' : '');
             $grouped[ucfirst($def[0])][$code] = $label;
         }
 

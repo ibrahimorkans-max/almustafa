@@ -12,6 +12,7 @@ use App\Domain\Hr\ContractorVehicles;
 use App\Domain\Security\EntryLocation;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Domain\Tenancy\TenantContext;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Gate\GateEntryResource\Pages;
 use App\Filament\Resources\Hr\ContractorBillResource;
 use App\Filament\Resources\Hr\ContractorRateResource;
@@ -29,6 +30,8 @@ use App\Models\Masters\Party;
 use App\Models\Masters\Vehicle;
 use App\Models\Procurement\Sauda;
 use App\Models\Sales\DispatchOrder;
+use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
@@ -57,9 +60,8 @@ use Illuminate\Support\Carbon;
 
 class GateEntryResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
-
     use HidesArchived;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = GateEntry::class;
 
@@ -140,6 +142,21 @@ class GateEntryResource extends Resource
         'held_quarantine' => 'Rejected lot held (quarantine)',
     ];
 
+    /** Flags that only speak of the weighbridge machine and its checks: not shown where the weight scale is hidden. */
+    private const SCALE_FLAGS = ['stability_unverified', 'no_photo', 'scale_certificate_invalid', 'tare_deviation', 'manual_override', 'manual_entry', 'no_slip_evidence',
+        'no_reason', 'live_screen'];
+
+    /**
+     * A vehicle's flags as shown to this customer.
+     *
+     * @param  array<int, string>|null  $flags
+     * @return list<string>
+     */
+    public static function shownFlags(?array $flags): array
+    {
+        return array_values(TenantFeatureFlags::hidesWeightScale() ? array_diff($flags ?? [], self::SCALE_FLAGS) : ($flags ?? []));
+    }
+
     public static function form(Form $form): Form
     {
         return $form->columns(2)->schema([
@@ -160,13 +177,13 @@ class GateEntryResource extends Resource
                     }
                 })
                 ->helperText(fn (Get $get) => self::contractorRateHint($get('contractor_party_id'), $get('contractor_vehicle_id'), $get('contractor_work'))),
-            Select::make('contractor_work')->label(__('Contractor work'))->options(\App\Support\Locales::options(ContractorRate::WORK))->default('unloading')->live()
+            Select::make('contractor_work')->label(__('Contractor work'))->options(Locales::options(ContractorRate::WORK))->default('unloading')->live()
                 ->visible(fn (Get $get) => filled($get('contractor_party_id')))->required(fn (Get $get) => filled($get('contractor_party_id'))),
             Toggle::make('no_plate')->label(__('No number plate (bail gari, donkey cart, bicycle, rehri…)'))->live()->columnSpanFull(),
             TextInput::make('registration_no')->label(__('Vehicle registration no.'))->maxLength(20)->placeholder(__('MNA-21-1234'))
                 ->required(fn (Get $get) => ! $get('no_plate'))->hidden(fn (Get $get) => (bool) $get('no_plate'))
                 ->datalist(fn () => Vehicle::query()->orderBy('registration_no')->limit(500)->pluck('registration_no')->all()),
-            Select::make('vehicle_type')->label(__('Kind of vehicle'))->options(\App\Support\Locales::options(Vehicle::LABELS))->searchable()
+            Select::make('vehicle_type')->label(__('Kind of vehicle'))->options(Locales::options(Vehicle::LABELS))->searchable()
                 ->required(fn (Get $get) => (bool) $get('no_plate'))
                 ->helperText(__('Leave empty for a registered vehicle to use its kind from the vehicle list.')),
             TextInput::make('vehicle_description')->label(__('Description (to know it by)'))->maxLength(160)
@@ -186,7 +203,7 @@ class GateEntryResource extends Resource
             Select::make('sauda_id')->label(__('Against sauda'))->searchable()
                 ->options(fn () => Sauda::query()->whereIn('status', [Sauda::STATUS_CONFIRMED, Sauda::STATUS_IN_DELIVERY])->with('party')->get()
                     ->mapWithKeys(fn (Sauda $s) => [$s->id => "{$s->number} — {$s->party->name} ({$s->remaining()->in('maund', 2)} maund left)"])),
-            Radio::make('jack_type')->label(__('Type'))->options(\App\Support\Locales::options(GateEntry::JACK_TYPES))->inline()->required()
+            Radio::make('jack_type')->label(__('Type'))->options(Locales::options(GateEntry::JACK_TYPES))->inline()->required()
                 ->helperText(__('Printed on the token beside its number.')),
             TextInput::make('party_name')->label(__('Party name (if no sauda)'))->maxLength(160)->autocomplete('off')
                 ->placeholder(__('Type a name: registered parties are suggested'))
@@ -278,7 +295,7 @@ class GateEntryResource extends Resource
                 TextColumn::make('status')->badge()->color(fn (string $state) => static::statusColor($state)),
                 TextColumn::make('net_kg')->label(__('Net (maund)'))->formatStateUsing(fn (?string $state) => Units::kgToMaund($state))->alignEnd()->placeholder('—'),
                 TextColumn::make('payable_kg')->label(__('Payable (maund)'))->formatStateUsing(fn (?string $state) => Units::kgToMaund($state))->alignEnd()->placeholder('—'),
-                TextColumn::make('flags')->badge()->color('danger')->separator(',')
+                TextColumn::make('flags')->state(fn (GateEntry $record) => self::shownFlags($record->flags))->badge()->color('danger')->separator(',')
                     ->formatStateUsing(fn (string $state) => self::FLAG_LABELS[$state] ?? $state)->placeholder(''),
                 TextColumn::make('arrived_at')->label(__('Arrived'))->dateTime('d M H:i')->sortable(),
             ])
@@ -286,7 +303,7 @@ class GateEntryResource extends Resource
             ->filters([
                 SelectFilter::make('open')->label(__('Show'))->options(['open' => __('Inside the mill'), 'all' => __('All')])->default('open')
                     ->query(fn (Builder $q, array $data) => ($data['value'] ?? 'open') === 'open' ? $q->whereNotIn('status', ['exited', 'cancelled']) : $q),
-                SelectFilter::make('jack_type')->label(__('Type'))->options(\App\Support\Locales::options(GateEntry::JACK_TYPES)),
+                SelectFilter::make('jack_type')->label(__('Type'))->options(Locales::options(GateEntry::JACK_TYPES)),
                 SelectFilter::make('contractor')->label(__('Contractor'))->options(fn () => ContractorBillResource::contractors())
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null) ? $query->where('contractor_party_id', $data['value']) : $query),
                 SelectFilter::make('contractor_billed')->label(__('Contractor bill'))->options(['unbilled' => __('Not billed yet'), 'billed' => __('Billed')])
@@ -309,7 +326,7 @@ class GateEntryResource extends Resource
                     ->visible(fn () => Filament::auth()->user()?->can('gate.entry') ?? false)
                     ->form([
                         Select::make('contractor_party_id')->label(__('Contractor'))->required()->searchable()->options(fn () => ContractorBillResource::contractors()),
-                        Select::make('work')->options(\App\Support\Locales::options(ContractorRate::WORK))->default('unloading')->required(),
+                        Select::make('work')->options(Locales::options(ContractorRate::WORK))->default('unloading')->required(),
                     ])
                     ->action(function (Collection $records, array $data): void {
                         try {
@@ -352,7 +369,7 @@ class GateEntryResource extends Resource
                 TextEntry::make('captured_location')->label(__('Entered at'))
                     ->state(fn (GateEntry $r) => EntryLocation::label($r->captured_location))->url(fn (GateEntry $r) => EntryLocation::mapUrl($r->captured_location), shouldOpenInNewTab: true)
                     ->visible(fn (GateEntry $r) => $r->captured_location !== null)->color('primary'),
-                TextEntry::make('flags')->badge()->color('danger')->columnSpanFull()
+                TextEntry::make('flags')->state(fn (GateEntry $record) => self::shownFlags($record->flags))->badge()->color('danger')->columnSpanFull()
                     ->formatStateUsing(fn (string $state) => self::FLAG_LABELS[$state] ?? $state)->placeholder(__('No flags')),
             ]),
             Section::make(__('Weights'))->columns(6)->schema([
@@ -363,7 +380,7 @@ class GateEntryResource extends Resource
                 TextEntry::make('payable_kg')->label(__('Payable (kg)'))->placeholder('—')->weight('bold'),
                 TextEntry::make('rate_cut_paise_per_maund')->label(__('Rate cut / maund'))->formatStateUsing(fn (?int $state) => Units::paiseToRupees($state))->placeholder('—'),
             ]),
-            Section::make(__('Weighments (from the indicator)'))->schema([
+            Section::make(__('Weighments (from the indicator)'))->hidden(fn () => TenantFeatureFlags::hidesWeightScale())->schema([
                 RepeatableEntry::make('weighments')->hiddenLabel()->columns(6)->schema([
                     TextEntry::make('captured_at')->label(__('When'))->dateTime('d M H:i:s'),
                     TextEntry::make('kind')->badge(),
@@ -399,7 +416,7 @@ class GateEntryResource extends Resource
 
                         return $html.'</div>';
                     }),
-            ])->visible(fn (GateEntry $record) => $record->direction === 'inbound'),
+            ])->visible(fn (GateEntry $record) => $record->direction === 'inbound' && ! TenantFeatureFlags::hidesLabTests()),
             Section::make(__('Negotiation (price versions)'))->schema([
                 RepeatableEntry::make('priceVersions')->hiddenLabel()->columns(6)->schema([
                     TextEntry::make('version')->label(__('Version')),
@@ -423,7 +440,7 @@ class GateEntryResource extends Resource
                     default => 'not proposed',
                 })->color(fn (string $state) => $state === 'approved' ? 'success' : 'warning'),
             ])->visible(fn (GateEntry $record) => $record->direction === 'inbound' && $record->tare_kg !== null),
-            Section::make(__('Lab (older fixed results)'))->collapsed()->schema([
+            Section::make(__('Lab (older fixed results)'))->hidden(fn () => TenantFeatureFlags::hidesLabTests())->collapsed()->schema([
                 RepeatableEntry::make('labTests')->hiddenLabel()->columns(8)->schema([
                     TextEntry::make('tested_at')->label(__('When'))->dateTime('d M H:i'),
                     ...collect(LabTest::PARAMETERS)->map(fn (string $col, string $param) => TextEntry::make($col)->label(ucfirst(str_replace('_', ' ', $param)))
@@ -431,7 +448,7 @@ class GateEntryResource extends Resource
                     TextEntry::make('grade')->placeholder('—'),
                 ]),
             ]),
-            Section::make(__('Gate hardware (plate reads, barrier)'))->schema([
+            Section::make(__('Gate hardware (plate reads, barrier)'))->hidden(fn () => TenantFeatureFlags::hidesWeightScale())->schema([
                 RepeatableEntry::make('deviceEvents')->hiddenLabel()->columns(5)->schema([
                     TextEntry::make('occurred_at')->label(__('When'))->dateTime('d M H:i:s'),
                     TextEntry::make('kind')->badge()->color(fn (string $state) => match ($state) {
@@ -443,13 +460,14 @@ class GateEntryResource extends Resource
                 ]),
             ])->collapsible()->visible(fn (GateEntry $record) => $record->deviceEvents()->exists()),
             Section::make(__('Timeline'))->schema([
-                RepeatableEntry::make('events')->hiddenLabel()->columns(4)->schema([
-                    TextEntry::make('occurred_at')->label(__('When'))->dateTime('d M H:i:s'),
-                    TextEntry::make('event')->badge(),
-                    TextEntry::make('actor.username')->label(__('Who'))->placeholder(__('device / system')),
-                    TextEntry::make('anomaly')->color('danger')->placeholder('—')
-                        ->state(fn (GateEvent $record) => $record->anomaly),
-                ]),
+                RepeatableEntry::make('events')->state(fn (GateEntry $record) => TenantFeatureFlags::hidesLabTests()
+                    ? $record->events->reject(fn (GateEvent $e) => str_starts_with($e->event, 'lab')) : $record->events)->hiddenLabel()->columns(4)->schema([
+                        TextEntry::make('occurred_at')->label(__('When'))->dateTime('d M H:i:s'),
+                        TextEntry::make('event')->badge(),
+                        TextEntry::make('actor.username')->label(__('Who'))->placeholder(__('device / system')),
+                        TextEntry::make('anomaly')->color('danger')->placeholder('—')
+                            ->state(fn (GateEvent $record) => $record->anomaly),
+                    ]),
             ])->collapsible(),
             AttachmentsPanel::section(),
         ]);

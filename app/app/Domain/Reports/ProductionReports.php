@@ -19,6 +19,7 @@ use App\Models\Masters\Godown;
 use App\Models\Masters\Party;
 use App\Models\Masters\Product;
 use App\Models\Production\ProductionBatch;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 use Carbon\CarbonImmutable;
 
@@ -124,7 +125,20 @@ final class ProductionReports
                             $kg($t['consumed_kg']), implode(', ', array_map(fn ($b) => $b['number'].' ('.number_format((float) $b['kg']).')', $t['batches']))];
                     })->all();
 
-                return [self::part($title, $span, ['Lot', 'Received', 'Paddy', 'Supplier', 'Received kg', 'Moisture %', 'In stock kg', 'Where', 'Milled kg', 'Batches (kg)'], $rows, [4, 5, 6, 8])];
+                $cols = ['Lot', 'Received', 'Paddy', 'Supplier', 'Received kg', 'Moisture %', 'In stock kg', 'Where', 'Milled kg', 'Batches (kg)'];
+                $right = [4, 5, 6, 8];
+                if (TenantFeatureFlags::hidesLabTests()) {   // the lot's moisture is a lab result
+                    unset($cols[5]);
+                    $cols = array_values($cols);
+                    $rows = array_map(function (array $r): array {
+                        unset($r[5]);
+
+                        return array_values($r);
+                    }, $rows);
+                    $right = [4, 5, 7];
+                }
+
+                return [self::part($title, $span, $cols, $rows, $right)];
 
             case 'product_production':
                 $consumed = $m->consumedKg();

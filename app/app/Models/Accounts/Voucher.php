@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Models\Accounts;
 
 use App\Domain\Tenancy\BelongsToEntity;
+use App\Models\Sales\QuickBill;
+use App\Models\Sales\SalesBill;
 use App\Support\Eloquent\AppendOnly;
+use App\Support\Eloquent\HasPrintedReceipt;
 use App\Support\Eloquent\TracksCreator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -32,6 +36,7 @@ class Voucher extends Model
 {
     use AppendOnly;
     use BelongsToEntity;
+    use HasPrintedReceipt;
     use HasUuids;
     use TracksCreator;
 
@@ -54,6 +59,39 @@ class Voucher extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(VoucherLine::class)->orderBy('line_no');
+    }
+
+    /** What is loaded to know the printed receipt number of vouchers. */
+    public const RECEIPT_RELATIONS = ['printedReceipt', 'payment.printedReceipt', 'purchaseBill.printedReceipt', 'salesBill.printedReceipt', 'quickBill.printedReceipt'];
+
+    /** @return HasOne<Payment, $this> */
+    public function payment(): HasOne
+    {
+        return $this->hasOne(Payment::class);
+    }
+
+    /** @return HasOne<PurchaseBill, $this> */
+    public function purchaseBill(): HasOne
+    {
+        return $this->hasOne(PurchaseBill::class);
+    }
+
+    /** @return HasOne<SalesBill, $this> */
+    public function salesBill(): HasOne
+    {
+        return $this->hasOne(SalesBill::class);
+    }
+
+    /** @return HasOne<QuickBill, $this> */
+    public function quickBill(): HasOne
+    {
+        return $this->hasOne(QuickBill::class);
+    }
+
+    /** The record that carries the printed receipt number: the payment or bill this voucher was posted for, else the voucher. */
+    public function receiptOwner(): Payment|PurchaseBill|SalesBill|QuickBill|self
+    {
+        return $this->payment ?? $this->purchaseBill ?? $this->salesBill ?? $this->quickBill ?? $this;
     }
 
     public function isReversal(): bool

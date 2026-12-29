@@ -8,9 +8,11 @@ use App\Domain\Access\RoleTemplates;
 use App\Domain\Auth\DeviceService;
 use App\Domain\Gate\AgentPairing;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\DeviceResource;
 use App\Models\Gate\Scale;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
@@ -21,7 +23,7 @@ use Illuminate\Support\Str;
 
 class ListDevices extends ListRecords
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = DeviceResource::class;
 
@@ -29,7 +31,7 @@ class ListDevices extends ListRecords
     {
         return [
             Action::make('pairAgent')->label(__('Pair a weighbridge PC'))->icon('heroicon-o-qr-code')
-                ->visible(fn () => Filament::auth()->user()?->can('device.manage') ?? false)
+                ->visible(fn () => (Filament::auth()->user()?->can('device.manage') ?? false) && ! TenantFeatureFlags::hidesWeightScale())
                 ->modalHeading(__('Pair a weighbridge PC'))->modalSubmitActionLabel(__('Make pairing code'))
                 ->modalDescription(__('Gives a one-time code. On the PC run the set-up (or: ricemill-agent pair), type the ERP address and this code: the PC receives its login, device and weighbridge by itself. Nothing else to copy.'))
                 ->form([
@@ -70,7 +72,7 @@ class ListDevices extends ListRecords
                         ->persistent()->success()->send();
                 }),
             Action::make('registerAgent')->label(__('Register by hand'))->color('gray')->icon('heroicon-o-cpu-chip')
-                ->visible(fn () => Filament::auth()->user()?->can('device.manage') ?? false)
+                ->visible(fn () => (Filament::auth()->user()?->can('device.manage') ?? false) && ! TenantFeatureFlags::hidesWeightScale())
                 ->modalDescription(__('Creates a device for the weighbridge PC and shows its signing secret ONCE. Put it in the agent\'s config file; it cannot be shown again.'))
                 ->form([
                     Select::make('login_account_id')->label(__('Agent login account'))->required()

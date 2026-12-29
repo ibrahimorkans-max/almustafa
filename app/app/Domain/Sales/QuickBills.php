@@ -7,6 +7,7 @@ namespace App\Domain\Sales;
 use App\Domain\Accounts\Books;
 use App\Domain\Accounts\ChartOfAccounts;
 use App\Domain\Accounts\PaymentService;
+use App\Domain\Accounts\PrintedReceipts;
 use App\Domain\Auth\ActorContext;
 use App\Domain\Documents\DocumentNumbers;
 use App\Domain\Inventory\StockLedger;
@@ -40,7 +41,7 @@ use InvalidArgumentException;
  *  - one or many lines; picking a product fills its details and today's rate (PricingService), which may be changed;
  *  - every line's weights are typed: gross − empty − (bags × deduction per bag) − other deduction = net; amount =
  *    net ÷ 40 × rate per maund;
- *  - charges (vehicle rent, labour, anything typed) are added to the bill or taken off it;
+ *  - charges (vehicle rent, labour, anything typed) are added to the bill or taken off it, and a discount in rupees lowers what is paid;
  *  - on a sale, bardana (bags) and sewing either are added to the bill (bags × price of one + sewing charges), or
  *    their price is taken as product weight: price ÷ rate × 40 kg of the first product stays in the godown, the
  *    amount does not change. Not both on one bill;
@@ -165,7 +166,13 @@ final class QuickBills
         $service = array_sum(array_map(fn ($l) => $l['direction'] === 'service' ? $l['amount_paise'] : 0, $lines));
         $add = array_sum(array_map(fn ($c) => $c['effect'] === 'add' ? $c['amount_paise'] : 0, $charges));
         $less = array_sum(array_map(fn ($c) => $c['effect'] === 'less' ? $c['amount_paise'] : 0, $charges));
-        $net = $out + $service + $add + $bardanaAdd - $in - $less;
+        // The discount lowers what is paid: by the party on what the mill sells, by the mill on what it buys.
+        $discount = $this->rupees($data['discount'] ?? null, 'Discount', true);
+        $billed = $kind === 'purchase' ? $in + $less - $add : $out + $service + $add + $bardanaAdd - $less;
+        if ($discount > 0 && $discount > $billed) {
+            throw new BusinessRuleViolation(sprintf('The discount is more than the bill (%s).', Money::paise(max(0, $billed))->format()));
+        }
+        $net = $out + $service + $add + $bardanaAdd - $in - $less + ($kind === 'purchase' ? $discount : -$discount);
         $saudaKg = null;
         if ($sauda !== null) {
             $saudaKg = '0.000';
@@ -190,7 +197,7 @@ final class QuickBills
             throw new BusinessRuleViolation('The mill pays on this bill: choose the party who is paid.');
         }
 
-        return DB::transaction(function () use ($kind, $billedAt, $party, $sauda, $saudaKg, $data, $lines, $charges, $bardana, $out, $in, $service, $add, $less, $net, $pay): QuickBill {
+        return DB::transaction(function () use ($kind, $billedAt, $party, $sauda, $saudaKg, $data, $lines, $charges, $bardana, $out, $in, $service, $add, $less, $discount, $net, $pay): QuickBill {
             $bill = QuickBill::query()->create([
                 'number' => $this->numbers->next(DocumentNumbers::QUICK_BILL, $billedAt),
                 'kind' => $kind, 'billed_at' => $billedAt->utc(),
@@ -205,7 +212,7 @@ final class QuickBills
                 'first_weight_kg' => $kind === 'weighing' ? $this->kg($data['first_weight_kg'] ?? null, 'First weight') : null,
                 'second_weight_kg' => $kind === 'weighing' ? $this->kg($data['second_weight_kg'] ?? null, 'Second weight') : null,
                 'out_paise' => $out, 'in_paise' => $in, 'service_paise' => $service,
-                'charges_add_paise' => $add, 'charges_less_paise' => $less, 'net_paise' => $net,
+                'charges_add_paise' => $add, 'charges_less_paise' => $less, 'discount_paise' => $discount, 'net_paise' => $net,
                 'bardana_mode' => $bardana['mode'] ?? null, 'bardana_bags' => $bardana['bags'] ?? null,
                 'bardana_rate_paise' => $bardana['rate_paise'] ?? 0, 'sewing_paise' => $bardana['sewing_paise'] ?? 0,
                 'bardana_paise' => $bardana['total_paise'] ?? 0, 'bardana_kg' => $bardana['kg'] ?? null,
@@ -220,6 +227,9 @@ final class QuickBills
             }
 
             $this->postVoucher($bill, $party, $lines, $charges, $net, $bardana);
+            if (filled($data['printed_receipt_no'] ?? null)) {
+                app(PrintedReceipts::class)->set($bill, (string) $data['printed_receipt_no']);
+            }
             $this->moveStock($bill, $lines);
             if ($sauda !== null && $saudaKg !== null) {
                 app(SaudaService::class)->recordBillDelivery($sauda, $bill, Weight::kg($saudaKg));
@@ -518,6 +528,11 @@ final class QuickBills
         }
         if ($bardana !== null && $bardana['mode'] === QuickBill::BARDANA_ADD) {
             $v[] = ['account' => $this->chart->system('charges_recovered'), 'cr' => $bardana['total_paise'], 'memo' => 'Bardana and sewing: '.$bill->bardanaText()];
+        }
+        if ($bill->discount_paise > 0) {
+            $v[] = $bill->kind === 'purchase'
+                ? ['account' => $this->chart->system('purchase_discount'), 'cr' => $bill->discount_paise, 'memo' => 'Discount']
+                : ['account' => $this->chart->system('sales_discount'), 'dr' => $bill->discount_paise, 'memo' => 'Discount'];
         }
         $v[] = $net >= 0 ? ['account' => $counter, 'dr' => $net, 'memo' => $memo] : ['account' => $counter, 'cr' => -$net, 'memo' => $memo];
 

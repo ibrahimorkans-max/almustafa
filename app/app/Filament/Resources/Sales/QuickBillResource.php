@@ -9,7 +9,9 @@ use App\Domain\Sales\QuickBills;
 use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Inventory\RequisitionResource;
 use App\Filament\Resources\Sales\QuickBillResource\Pages;
+use App\Filament\Support\PeriodFilter;
 use App\Filament\Support\PrintButton;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\LedgerAccount;
 use App\Models\Gate\GateEntry;
@@ -19,6 +21,7 @@ use App\Models\Procurement\Sauda;
 use App\Models\Sales\QuickBill;
 use App\Models\Sales\QuickBillLine;
 use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 use App\Support\Values\Weight;
 use Filament\Facades\Filament;
@@ -178,7 +181,7 @@ class QuickBillResource extends Resource
                             $set("lines.{$first}.rate", Money::paise((int) $s->rate_paise_per_maund)->toDecimal());
                         }
                     }),
-                Select::make('gate_entry_id')->label(__('Gate entry (paddy, after the lab)'))->searchable()->live()
+                Select::make('gate_entry_id')->label(fn () => TenantFeatureFlags::hidesLabTests() ? __('Gate entry (paddy)') : __('Gate entry (paddy, after the lab)'))->searchable()->live()
                     ->visible(fn (Get $get) => in_array($get('kind'), ['purchase', 'exchange', 'milling'], true))
                     ->options(fn () => GateEntry::query()->where('direction', 'inbound')->where('arrived_at', '>=', now()->subDays(30))->latest('arrived_at')->limit(200)->get()
                         ->mapWithKeys(fn (GateEntry $g) => [$g->id => trim("{$g->number} · {$g->registration_no} · ".($g->party->name ?? $g->party_name).' · '.($g->net_kg ? Units::kgToMaund($g->net_kg).' md' : ''))]))
@@ -280,7 +283,7 @@ class QuickBillResource extends Resource
                     TextInput::make('tare_kg')->label(__('Empty / bardana (kg)'))->regex(Units::DECIMAL_3)->default('0')->live(onBlur: true),
                     TextInput::make('deduction_per_bag_kg')->label(__('Deduction per bag (kg)'))->regex(Units::DECIMAL_3)->default('0')->live(onBlur: true),
                     TextInput::make('other_deduction_kg')->label(__('Other deduction (kg)'))->regex(Units::DECIMAL_3)->default('0')->live(onBlur: true)
-                        ->helperText(__('Moisture, dust, lab cut — typed by hand.')),
+                        ->helperText(fn () => TenantFeatureFlags::hidesLabTests() ? __('Moisture, dust — typed by hand.') : __('Moisture, dust, lab cut — typed by hand.')),
                     TextInput::make('rate')->label(fn (Get $get) => $get('../../kind') === 'milling' ? __('Labour per maund (Rs)') : __('Rate per maund (Rs)'))
                         ->regex(Units::DECIMAL_2)->live(onBlur: true)->prefix('Rs'),
                     Placeholder::make('line_total')->label(__('Net weight · amount'))->columnSpan(2)
@@ -406,6 +409,9 @@ class QuickBillResource extends Resource
     public static function paymentSection(): Section
     {
         return Section::make(__('Payment'))->columns(['default' => 1, 'md' => 4])->schema([
+            TextInput::make('discount')->label(__('Discount (Rs)'))->regex(Units::DECIMAL_2)->prefix('Rs')->live(onBlur: true)
+                ->helperText(__('Taken off the bill. Empty = no discount.')),
+            PrintedReceiptField::input(),
             Placeholder::make('bill_total')->label(__('Bill total'))->columnSpanFull()->content(function (Get $get) {
                 $net = 0;
                 foreach ((array) $get('lines') as $l) {
@@ -426,6 +432,12 @@ class QuickBillResource extends Resource
                 if ($get('bardana_add') && ! $get('bardana_deduct')) {
                     $net += self::bardanaPreview($get)['total_paise'];
                 }
+                try {
+                    $discount = Money::rupees(self::num($get('discount'), 2))->paise;
+                } catch (Throwable) {
+                    $discount = 0;
+                }
+                $net += $get('kind') === 'purchase' ? $discount : -$discount;
                 $who = $net >= 0 ? __('the party pays the mill') : __('the mill pays the party');
 
                 return new HtmlString('<span style="font-size:1.6rem;font-weight:700" dir="ltr">'.e(Money::paise(abs($net))->format()).'</span> <span class="text-sm text-gray-500">— '.e($who).'</span>');
@@ -446,6 +458,7 @@ class QuickBillResource extends Resource
             ->modifyQueryUsing(fn (Builder $query) => $query->with('party'))
             ->columns([
                 TextColumn::make('number')->label(__('Bill no.'))->searchable()->sortable(),
+                PrintedReceiptField::column(),
                 TextColumn::make('billed_at')->label(__('Date and time'))->dateTime('d M Y, h:i A', 'Asia/Karachi')->sortable(),
                 TextColumn::make('kind')->label(__('Type'))->badge()->formatStateUsing(fn (string $state) => __(QuickBill::KINDS[$state] ?? $state)),
                 TextColumn::make('customer')->label(__('Party / customer'))->state(fn (QuickBill $r) => $r->customer())
@@ -463,6 +476,7 @@ class QuickBillResource extends Resource
             ])
             ->defaultSort('billed_at', 'desc')
             ->filters([
+                PeriodFilter::make('billed_at', true),
                 SelectFilter::make('payment')->label(__('Payment'))->options(Locales::options(self::STATUS_LABELS))
                     ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
                         'paid' => $query->whereRaw('paid_paise >= abs(net_paise)'),
@@ -482,6 +496,7 @@ class QuickBillResource extends Resource
         return $infolist->schema([
             InfoSection::make()->columns(4)->schema([
                 TextEntry::make('number')->label(__('Bill no.')),
+                PrintedReceiptField::entry(),
                 TextEntry::make('billed_at')->label(__('Date and time'))->dateTime('d M Y, h:i A', 'Asia/Karachi'),
                 TextEntry::make('kind')->label(__('Type'))->formatStateUsing(fn (string $state) => __(QuickBill::KINDS[$state] ?? $state)),
                 TextEntry::make('pay_status')->label(__('Payment'))->badge()->state(fn (QuickBill $r) => $r->paymentStatus())
@@ -511,6 +526,7 @@ class QuickBillResource extends Resource
                 TextEntry::make('bardana_paise')->label(__('Bardana and sewing'))->columnSpanFull()->visible(fn (QuickBill $r) => $r->bardana_mode !== null)
                     ->state(fn (QuickBill $r) => $r->bardanaText().' = '.Money::paise($r->bardana_paise)->format().' — '.($r->bardana_mode === QuickBill::BARDANA_ADD
                         ? __('added to the bill') : $r->bardana_kg.' kg '.__('taken off the weight given; the amount stays the same'))),
+                TextEntry::make('discount_paise')->label(__('Discount'))->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),
                 TextEntry::make('net_paise')->label(__('Bill total'))->weight('bold')->formatStateUsing(fn (int $state) => Units::paiseToRupees(abs($state)).($state < 0 ? ' ('.__('mill pays').')' : '')),
                 TextEntry::make('paid_paise')->label(__('Paid'))->formatStateUsing(fn (int $state, QuickBill $r) => Units::paiseToRupees($state).' · '.__('Balance').' '.Units::paiseToRupees($r->balancePaise())),
                 TextEntry::make('note')->label(__('Note'))->placeholder('—')->columnSpanFull(),

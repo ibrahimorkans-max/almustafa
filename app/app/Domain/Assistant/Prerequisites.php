@@ -35,6 +35,7 @@ use App\Models\Masters\Godown;
 use App\Models\Masters\Party;
 use App\Models\Masters\Product;
 use App\Models\Procurement\Sauda;
+use App\Support\TenantFeatureFlags;
 use Filament\Resources\Resource;
 use Throwable;
 
@@ -88,7 +89,7 @@ final class Prerequisites
                     self::info('Have the number plate; the driver and the bags if known.'),
                     self::count(Sauda::query()->where('direction', 'purchase')->where('status', Sauda::STATUS_CONFIRMED)->count(), 'confirmed purchase sauda', 'confirmed purchase saudas',
                         'Paddy is usually delivered against a confirmed sauda (a visit needs none)', self::add(SaudaResource::class), need: false),
-                    self::count(Scale::query()->count(), 'weighbridge', 'weighbridges', 'Connect a weighbridge to weigh it', null, need: false),
+                    ...(TenantFeatureFlags::hidesWeightScale() ? [] : [self::count(Scale::query()->count(), 'weighbridge', 'weighbridges', 'Connect a weighbridge to weigh it', null, need: false)]),
                 ],
                 'payment' => [
                     self::count(Party::query()->where('status', 'active')->count(), 'party', 'parties', 'Add the party to pay', self::add(PartyResource::class)),

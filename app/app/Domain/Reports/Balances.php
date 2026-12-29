@@ -111,12 +111,16 @@ final class Balances
     }
 
     /**
+     * Dates (Y-m-d: whole days) or date and time (Y-m-d\TH:i, the minute of $to included), Pakistan time.
+     *
      * @return list<array{product: string, category: string, godown: string|null, opening_kg: string, in_kg: string, out_kg: string, closing_kg: string}>
      */
     public function stock(string $from, string $to, ?string $category = null, ?string $godownId = null, bool $byGodown = false): array
     {
-        $start = CarbonImmutable::parse($from, 'Asia/Karachi')->startOfDay()->utc();
-        $end = CarbonImmutable::parse($to, 'Asia/Karachi')->endOfDay()->utc();
+        $start = CarbonImmutable::parse($from, 'Asia/Karachi');
+        $start = (strlen($from) > 10 ? $start->startOfMinute() : $start->startOfDay())->utc();
+        $end = CarbonImmutable::parse($to, 'Asia/Karachi');
+        $end = (strlen($to) > 10 ? $end->endOfMinute() : $end->endOfDay())->utc();
         $group = $byGodown ? ['product_id', 'godown_id'] : ['product_id'];
         $rows = DB::table('stock_ledger')
             ->when($godownId !== null, fn ($q) => $q->where('godown_id', $godownId))

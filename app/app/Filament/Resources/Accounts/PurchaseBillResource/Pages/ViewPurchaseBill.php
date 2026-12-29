@@ -6,23 +6,27 @@ namespace App\Filament\Resources\Accounts\PurchaseBillResource\Pages;
 
 use App\Domain\Accounts\AccountsDocuments;
 use App\Domain\Accounts\PurchaseBillService;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Accounts\PurchaseBillResource;
 use App\Filament\Support\AttachmentsPanel;
 use App\Filament\Support\PrintButton;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\RequestsVoucherReversal;
 use App\Filament\Support\RunsDomainActions;
+use App\Filament\Support\Units;
 use App\Filament\Support\WhatsAppFileButton;
 use App\Models\Accounts\PurchaseBill;
+use App\Support\Values\Money;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ViewRecord;
 
 class ViewPurchaseBill extends ViewRecord
 {
-    use \App\Filament\Concerns\TranslatesLabels;
-
     use RunsDomainActions;
+    use TranslatesLabels;
 
     protected static string $resource = PurchaseBillResource::class;
 
@@ -32,6 +36,14 @@ class ViewPurchaseBill extends ViewRecord
 
         return [
             AttachmentsPanel::action(),
+            Action::make('discount')->label(__('Discount'))->icon('heroicon-o-receipt-percent')->color('gray')
+                ->visible(fn (PurchaseBill $b) => $b->status === PurchaseBill::DRAFT && $can('ledger.post'))
+                ->modalDescription(__('Rupees taken off this bill. Empty or 0 = no discount.'))
+                ->fillForm(fn (PurchaseBill $b) => ['discount' => $b->discount_paise > 0 ? Money::paise($b->discount_paise)->toDecimal() : null])
+                ->form([TextInput::make('discount')->label(__('Discount (Rs)'))->regex(Units::DECIMAL_2)->prefix('Rs')])
+                ->action(fn (PurchaseBill $b, array $data) => $this->runDomain(fn () => app(PurchaseBillService::class)->setDiscount($b,
+                    Money::rupees((string) ($data['discount'] ?: '0'))->paise), 'Discount saved')),
+            PrintedReceiptField::header(),
             Action::make('post')->label(__('Post to books'))->icon('heroicon-o-check')->color('success')
                 ->visible(fn (PurchaseBill $b) => $b->status === PurchaseBill::DRAFT && $can('ledger.post'))
                 ->requiresConfirmation()

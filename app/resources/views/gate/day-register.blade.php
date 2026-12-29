@@ -51,11 +51,11 @@
 @endforeach
 
 <div class="box small">
-    Net = gross − tare (weighbridge). Inbound: payable = net − lab deduction; amount = payable maund × sauda rate − quality rate cut, rounded to the rupee
+    Net = gross − tare{{ \App\Support\TenantFeatureFlags::hidesWeightScale() ? '' : ' (weighbridge)' }}. Inbound: {{ \App\Support\TenantFeatureFlags::hidesLabTests() ? 'payable = net − deduction; amount = payable maund × sauda rate' : 'payable = net − lab deduction; amount = payable maund × sauda rate − quality rate cut' }}, rounded to the rupee
     (income tax u/s 153 is withheld on the bill when it applies). Outbound: amount = net maund × sauda rate, before sales tax. 1 maund = 40 kg.
     * = estimate: the bill is not made yet.
 </div>
 
-@include('pdf.signatures', ['signs' => [['Weighbridge operator', 'کانٹا آپریٹر'], ['Gate keeper', 'گیٹ کیپر'], ['Checked by (second person)', 'جانچ کنندہ'], ['Manager', 'مینیجر']]])
+@include('pdf.signatures', ['signs' => [...(\App\Support\TenantFeatureFlags::hidesWeightScale() ? [] : [['Weighbridge operator', 'کانٹا آپریٹر']]), ['Gate keeper', 'گیٹ کیپر'], ['Checked by (second person)', 'جانچ کنندہ'], ['Manager', 'مینیجر']]])
 </body>
 </html>

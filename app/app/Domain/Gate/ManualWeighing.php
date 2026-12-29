@@ -8,6 +8,7 @@ use App\Domain\Access\RoleTemplates;
 use App\Domain\Settings\SettingsService;
 use App\Domain\Tenancy\TenantContext;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 
 /**
  * The Owner's choice of who may type a vehicle's weight by hand (Gate → Manual weighing), for a mill:
@@ -16,7 +17,7 @@ use App\Models\LoginAccount;
  *                        them while the other comes from this weighbridge (the default);
  *  - the people ticked   only they may type weights; nobody ticked (the default): everyone on the mill's staff.
  * A reason is optional. Every typed weight is flagged "typed by hand" (and "no reason" without one) and goes to the
- * weight checks.
+ * weight checks. Where the SaaS owner hid the weight scale there is no weighbridge: both weights are typed.
  */
 final class ManualWeighing
 {
@@ -28,12 +29,12 @@ final class ManualWeighing
 
     public static function enabled(?string $entityId = null): bool
     {
-        return self::get(self::ENABLED, $entityId) !== 'off';
+        return TenantFeatureFlags::hidesWeightScale($entityId) || self::get(self::ENABLED, $entityId) !== 'off';
     }
 
     public static function bothAllowed(?string $entityId = null): bool
     {
-        return self::enabled($entityId) && self::get(self::BOTH, $entityId) === 'on';
+        return TenantFeatureFlags::hidesWeightScale($entityId) || (self::enabled($entityId) && self::get(self::BOTH, $entityId) === 'on');
     }
 
     /** @return list<string> the login accounts ticked (empty: by role) */

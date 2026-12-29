@@ -14,6 +14,7 @@ use App\Models\ApprovalRequest;
 use App\Models\Attachment;
 use App\Models\Gate\GateEntry;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -62,7 +63,9 @@ final class Attachments
     /** @return array<string, string> the kinds of document this record takes, with their labels */
     public static function kindsFor(Model $record): array
     {
-        return array_intersect_key(self::KINDS, array_flip(self::TYPES[self::typeOf($record)][1]));
+        $kinds = array_intersect_key(self::KINDS, array_flip(self::TYPES[self::typeOf($record)][1]));
+
+        return array_diff_key($kinds, TenantFeatureFlags::hidesLabTests() ? ['lab_result' => 1] : [], TenantFeatureFlags::hidesWeightScale() ? ['weighbridge_slip' => 1] : []);
     }
 
     public function attach(Model $record, string $kind, string $bytes, ?string $note = null): Attachment

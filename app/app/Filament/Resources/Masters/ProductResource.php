@@ -67,7 +67,7 @@ class ProductResource extends Resource
             Select::make('sale_unit')->options(['kg' => __('Kilogram'), 'maund' => __('Maund (40 kg)'), 'quintal' => __('Quintal (100 kg)'), 'ton' => __('Ton (1000 kg)'), 'bag' => __('Bag')])
                 ->default('kg')->required()->live()->helperText(__('Stock is always kept in kilograms.')),
             TextInput::make('bag_weight_kg')->label(__('Bag weight (kg)'))->regex('/^\d{1,6}(\.\d{1,3})?$/')
-                ->required(fn (Get $get) => $get('sale_unit') === 'bag')->visible(fn (Get $get) => $get('sale_unit') === 'bag'),
+                ->visible(fn (Get $get) => $get('sale_unit') === 'bag'),
             Toggle::make('is_stock_item')->label(__('Track stock'))->default(true)->live(),
             Select::make('default_godown_id')->label(__('Default destination godown'))
                 ->options(fn () => RequisitionResource::godownOptions())->searchable()

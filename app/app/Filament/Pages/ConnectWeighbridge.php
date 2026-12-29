@@ -14,6 +14,7 @@ use App\Models\Device;
 use App\Models\Gate\Scale;
 use App\Models\Gate\Weighment;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 
@@ -51,7 +52,7 @@ class ConnectWeighbridge extends Page
     {
         $user = Filament::auth()->user();
 
-        return $user instanceof LoginAccount && $user->hasPermission('master.manage');
+        return $user instanceof LoginAccount && $user->hasPermission('master.manage') && ! TenantFeatureFlags::hidesWeightScale();
     }
 
     public function mount(): void

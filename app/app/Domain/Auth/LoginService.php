@@ -12,6 +12,7 @@ use App\Domain\Security\Lockdown;
 use App\Domain\Security\SecurityNotifier;
 use App\Domain\Security\SignInAlerts;
 use App\Domain\Security\SignInArea;
+use App\Domain\Security\TestingMode;
 use App\Domain\Tenancy\TenantContext;
 use App\Http\Middleware\VerifyAgentSignature;
 use App\Models\AuthSession;
@@ -226,6 +227,9 @@ final class LoginService
 
     public function mfaStep(LoginAccount $account): string
     {
+        if (TestingMode::active()) {
+            return self::MFA_NONE;
+        }
         if ($account->hasMfa()) {
             return self::MFA_CHALLENGE;
         }

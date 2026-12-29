@@ -81,6 +81,8 @@ final class ChartOfAccounts
         'milling_income' => ['INC-MILLING', 'Milling income (customers\' own paddy)', 'DIRECT_INCOMES', 'system'],
         'weighing_income' => ['INC-WEIGHING', 'Weighbridge charges received', 'INDIRECT_INCOMES', 'system'],
         'charges_recovered' => ['INC-CHARGES', 'Vehicle rent, labour and charges recovered', 'DIRECT_INCOMES', 'system'],
+        'purchase_discount' => ['PUR-DISCOUNT', 'Discount received on purchases', 'PURCHASE_ACCOUNTS', 'system'],
+        'sales_discount' => ['SAL-DISCOUNT', 'Discount allowed on sales', 'SALES_ACCOUNTS', 'system'],
         'sales_expenses' => ['EXP-SELLING', 'Carriage, labour and allowances on bills', 'DIRECT_EXPENSES', 'system'],
     ];
 

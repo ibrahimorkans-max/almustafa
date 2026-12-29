@@ -63,6 +63,7 @@ final class FeatureDescriptions
         'RoznamchaResource' => 'Enter the daily cash register (roznamcha) page by page, with a photo of the page.',
         'PaperRecordResource' => 'Enter old records from paper registers (balances, stock, purchases, sales, payments, vehicles) once, so the books start complete.',
         'PartyTransactionsPage' => 'See every transaction of one party, like a bank statement.',
+        'PartyActivitiesPage' => 'See everything done with one party, like an audit log: deals, vehicles, bills, payments, changes and old records from paper.',
         'PartyBalancesPage' => 'See who owes the mill and whom the mill owes, with unpaid bills and the last payment.',
         'BankAccountsPage' => 'Keep the mill\'s own bank accounts used for payments and receipts.',
         'EmailConnectionResource' => 'Connect the mailbox where the bank sends transaction alerts.',
@@ -177,10 +178,22 @@ final class FeatureDescriptions
         'PartyPortalPage' => 'See your vehicles, bills, payments and balance with the mill.',
     ];
 
+    /** The same screens where the SaaS owner hid lab tests or the weight scale: said without them. */
+    private const WITHOUT = [
+        'GateEntryResource' => 'Record every vehicle that comes to the gate and follow it, with its weights and slip, until it leaves.',
+        'NegotiationPage' => 'Agree a new price or deduction for a lot.',
+        'DispatchOrderResource' => 'Send rice to buyers against a sauda: by vehicle, or directly (bike, by hand, small quantity) with the bill made at once.',
+        'OperationalReportsPage' => 'Reports on vehicles, weights, stock and production.',
+    ];
+
     /** The description of a resource or page class (by its class name), in the chosen language. */
     public static function for(string $class): ?string
     {
-        $text = self::ALL[class_basename($class)] ?? null;
+        $name = class_basename($class);
+        $text = self::ALL[$name] ?? null;
+        if ($text !== null && TenantFeatureFlags::speaksOfHidden($text)) {
+            $text = self::WITHOUT[$name] ?? null;
+        }
 
         return $text === null ? null : Locales::word($text);
     }

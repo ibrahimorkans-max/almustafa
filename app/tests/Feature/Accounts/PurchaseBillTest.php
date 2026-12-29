@@ -27,7 +27,7 @@ it('computes bill amounts in paise with half-up rounding', function () {
 
     // Rates are per maund (40 kg): 14,781.25 kg = 369.53125 maund × Rs 1,000.
     expect($calc->calculate('14781.250', 100000, 400, 400, true))->toBe([
-        'gross_paise' => 36_953_125, 'rate_cut_paise' => 147_813, 'brokerage_paise' => 147_813,
+        'gross_paise' => 36_953_125, 'rate_cut_paise' => 147_813, 'brokerage_paise' => 147_813, 'discount_paise' => 0,
         'round_off_paise' => -12, 'net_paise' => 36_805_300,
     ])
         ->and($calc->calculate('100', 100000, 0, 0, false)['net_paise'])->toBe(250_000)   // 2.5 maund × Rs 1,000

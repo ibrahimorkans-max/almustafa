@@ -20,6 +20,7 @@ use App\Models\LoginAccount;
 use App\Models\Masters\Godown;
 use App\Models\Masters\Product;
 use App\Support\Export\XlsxWorkbook;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 use App\Support\Values\PakistanIds;
 use App\Support\Values\Weight;
@@ -115,6 +116,9 @@ final class ReportCatalog
     {
         if (! isset(self::REPORTS[$key])) {
             return false;
+        }
+        if (in_array($key, ['lab_results', 'rejections'], true) && TenantFeatureFlags::hidesLabTests()) {
+            return false;   // the SaaS owner hid lab tests from this customer
         }
         if ($key === 'business' && ! $user->hasPermission('ledger.view')) {
             return false;

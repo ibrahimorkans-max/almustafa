@@ -14,6 +14,7 @@ use App\Models\Gate\GateEntry;
 use App\Models\Gate\GateEvent;
 use App\Models\LoginAccount;
 use App\Models\Procurement\Sauda;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -81,7 +82,7 @@ class ProcurementOverview extends StatsOverviewWidget
             Stat::make('Payments made (month)', $rs($paid)),
             Stat::make('Negotiated reduction (month)', $rs($reduction))->description(__('Offered price less accepted, on settled lots')),
             Stat::make('Vehicles received (month)', (string) $received)->url(GateEntryResource::getUrl('index')),
-            Stat::make('Lab rejections (month)', (string) $rejections)->color($rejections > 0 ? 'warning' : 'gray'),
+            TenantFeatureFlags::hidesLabTests() ? null : Stat::make('Lab rejections (month)', (string) $rejections)->color($rejections > 0 ? 'warning' : 'gray'),
             Stat::make('Total Caat (month)', number_format((float) $caat, 0).' kg'),
             Stat::make('Settlements waiting', (string) $pending)->color($pending > 0 ? 'warning' : 'success')
                 ->description(__('Weighed empty, Caat and price not approved yet')),

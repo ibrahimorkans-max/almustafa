@@ -45,6 +45,7 @@ final class PartyStatementReport
         private readonly PurchaseBillService $purchases,
         private readonly SalesBillService $sales,
         private readonly ContractorVehicles $contractorVehicles,
+        private readonly VoucherProducts $products,
     ) {}
 
     /**
@@ -61,6 +62,7 @@ final class PartyStatementReport
         // The books: opening, every entry with its running balance (over all entries), closing.
         $ledger = LedgerAccount::query()->where('party_id', $party->id)->first();
         $book = $ledger === null ? ['opening' => 0, 'closing' => 0, 'lines' => []] : $this->reports->ledgerStatement($ledger, $from, $to);
+        $book['lines'] = $this->products->addTo($book['lines']);
         $wanted = match ($type) {
             'all' => null, 'notes' => ['debit_note', 'credit_note'], default => [$type],
         };

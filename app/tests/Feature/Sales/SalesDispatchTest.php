@@ -33,7 +33,7 @@ it('computes sales tax and further tax per maund with half-up rounding', functio
     $tax = new SalesTaxCalculator;
 
     expect($tax->calculate('10050', 160000, 500))   // 251.25 maund × Rs 1,600
-        ->toBe(['taxable_paise' => 40_200_000, 'sales_tax_paise' => 2_010_000, 'further_tax_paise' => 0, 'round_off_paise' => 0, 'total_paise' => 42_210_000])
+        ->toBe(['discount_paise' => 0, 'taxable_paise' => 40_200_000, 'sales_tax_paise' => 2_010_000, 'further_tax_paise' => 0, 'round_off_paise' => 0, 'total_paise' => 42_210_000])
         ->and($tax->calculate('10050', 160000, 500, 400))->toMatchArray(['further_tax_paise' => 1_608_000, 'total_paise' => 43_818_000])
         // Rs 10.10 value: 5 % = 50.5 paisa → 51; 4 % = 40.4 → 40 (half-up)
         ->and($tax->calculate('0.2525', 160000, 500, 400, false))->toMatchArray(['taxable_paise' => 1010, 'sales_tax_paise' => 51, 'further_tax_paise' => 40, 'total_paise' => 1101])

@@ -16,6 +16,7 @@ use App\Models\Gate\GateEntry;
 use App\Models\Gate\GateEvent;
 use App\Models\Gate\GatePriceVersion;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -78,7 +79,7 @@ class NegotiationPage extends Page
                     $gate->settlementApproved($e) => 'Settled — slip can be issued',
                     NegotiationActions::proposal($e) !== null => 'Caat proposed — waiting for approval',
                     $pending !== null => 'Price v'.$pending->version.' waiting for a decision',
-                    NegotiationActions::labDecision($e) === 'lab_rejected' => 'Rejected by the lab',
+                    NegotiationActions::labDecision($e) === 'lab_rejected' => TenantFeatureFlags::hidesLabTests() ? 'Rejected' : 'Rejected by the lab',
                     $e->tare_kg !== null => 'Weighed — Caat to propose',
                     default => 'In negotiation',
                 };

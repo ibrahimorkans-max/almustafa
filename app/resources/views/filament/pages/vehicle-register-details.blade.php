@@ -29,18 +29,18 @@
     </div>
 
     <div class="rounded-lg border border-gray-200 p-3 dark:border-white/10">
-        <h3 class="mb-2 font-semibold">{{ __('Weighments (from the weighbridge)') }}</h3>
+        <h3 class="mb-2 font-semibold">{{ $d['noScale'] ? __('Weights') : __('Weighments (from the weighbridge)') }}</h3>
         @if ($d['weighments'] === [])
             <p class="text-gray-500">{{ __('Not weighed yet.') }}</p>
         @else
             <div class="overflow-x-auto">
                 <table class="w-full text-left">
-                    <thead class="text-xs text-gray-500"><tr><th class="py-1 pr-3">{{ __('Weighment') }}</th><th class="pr-3">{{ __('Time') }}</th><th class="pr-3">{{ __('Scale · source') }}</th><th class="pr-3">{{ __('By') }}</th><th class="text-right">{{ __('Weight') }}</th></tr></thead>
+                    <thead class="text-xs text-gray-500"><tr><th class="py-1 pr-3">{{ __('Weighment') }}</th><th class="pr-3">{{ __('Time') }}</th>@if (! $d['noScale'])<th class="pr-3">{{ __('Scale · source') }}</th>@endif<th class="pr-3">{{ __('By') }}</th><th class="text-right">{{ __('Weight') }}</th></tr></thead>
                     <tbody>
                         @foreach ($d['weighments'] as $w)
                             <tr class="border-t border-gray-100 dark:border-white/5">
                                 <td class="py-1 pr-3">{{ $w['kind'] }}@if ($w['note'] !== '')<div class="text-xs text-gray-500">{{ $w['note'] }}</div>@endif</td>
-                                <td class="pr-3">{{ $w['when'] }}</td><td class="pr-3">{{ $w['scale'] }} · {{ $w['source'] }}</td><td class="pr-3">{{ $w['by'] }}</td>
+                                <td class="pr-3">{{ $w['when'] }}</td>@if (! $d['noScale'])<td class="pr-3">{{ $w['scale'] }} · {{ $w['source'] }}</td>@endif<td class="pr-3">{{ $w['by'] }}</td>
                                 <td class="text-right font-mono">{{ $w['weight'] }}</td>
                             </tr>
                         @endforeach

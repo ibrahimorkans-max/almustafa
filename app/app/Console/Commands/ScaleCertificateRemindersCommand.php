@@ -10,6 +10,7 @@ use App\Domain\Tenancy\TenantContext;
 use App\Models\Entity;
 use App\Models\Gate\ScaleCertificate;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Filament\Notifications\Notification;
 use Illuminate\Console\Command;
 
@@ -33,6 +34,9 @@ final class ScaleCertificateRemindersCommand extends Command
                 $this->warn("{$entityId}: skipped, locked by administrator");
 
                 continue;
+            }
+            if (TenantFeatureFlags::hidesWeightScale((string) $entityId)) {
+                continue;   // the SaaS owner hid the weight scale from this customer
             }
             $tenant->runAsSystem(function () use ($days, $audit): void {
                 // Latest certificate per scale and type: an older expired one that was renewed is not news.

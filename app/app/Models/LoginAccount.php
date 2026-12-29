@@ -10,10 +10,12 @@ use App\Domain\Auth\NewNetwork;
 use App\Domain\Saas\CustomerAccess;
 use App\Domain\Saas\Modules;
 use App\Domain\Saas\PlanLimits;
+use App\Domain\Security\TestingMode;
 use App\Domain\Tenancy\BelongsToEntity;
 use App\Domain\Tenancy\TenantContext;
 use App\Support\Eloquent\HasOptimisticLock;
 use App\Support\Eloquent\TracksCreator;
+use App\Support\TenantFeatureFlags;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
@@ -243,7 +245,7 @@ class LoginAccount extends Authenticatable implements FilamentUser, HasName, Has
 
     public function mfaRequired(): bool
     {
-        return (bool) $this->role?->mfa_required;
+        return (bool) $this->role?->mfa_required && ! TestingMode::active();
     }
 
     /**
@@ -270,6 +272,8 @@ class LoginAccount extends Authenticatable implements FilamentUser, HasName, Has
         }
         $modules = app(PlanLimits::class)->modules($this->customerId());
         $codes = $modules === null ? $codes : Modules::filter($codes, $modules);
+        // Features the SaaS owner hides from this customer (lab tests, weight scale).
+        $codes = TenantFeatureFlags::filterRights($codes, $this->customerId());
 
         // Payment overdue past the grace days: look, don't change.
         return app(CustomerAccess::class)->readOnly($this) ? CustomerAccess::viewOnly($codes) : $codes;
@@ -295,7 +299,8 @@ class LoginAccount extends Authenticatable implements FilamentUser, HasName, Has
             && array_key_exists('first_sign_in_completed_at', $this->getAttributes())
             && $this->first_sign_in_completed_at === null
             && ! $this->is_machine
-            && $this->role?->code !== RoleTemplates::PARTY;
+            && $this->role?->code !== RoleTemplates::PARTY
+            && ! TestingMode::active();
     }
 
     /** The SaaS owner, a company's Owners and a mill's Super Admin: an e-mail and a mobile number are compulsory. */
@@ -308,7 +313,7 @@ class LoginAccount extends Authenticatable implements FilamentUser, HasName, Has
     public function missingSecurityContact(): bool
     {
         if (! config('ricemill.auth.require_security_contact', true) || $this->is_machine || ! $this->isTopRole()
-            || ! array_key_exists('email', $this->getAttributes())) {
+            || ! array_key_exists('email', $this->getAttributes()) || TestingMode::active()) {
             return false;
         }
 

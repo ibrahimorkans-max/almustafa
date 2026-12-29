@@ -28,6 +28,9 @@
             <td colspan="3">{{ $payee['holder'] }} · {{ $payee['bank_name'] ?? $payee['bank_code'] ?? '' }} · IBAN ending {{ $payee['last4'] }}</td>
         </tr>
     @endif
+    @if ($payment->printedReceipt)
+        <tr><td class="label">Printed receipt no.</td><td colspan="3" class="mono b">{{ $payment->printedReceipt->number }}</td></tr>
+    @endif
     @if ($payment->reference)
         <tr><td class="label">Transaction / cheque no.</td><td colspan="3" class="mono">{{ $payment->reference }}</td></tr>
     @endif

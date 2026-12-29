@@ -111,8 +111,9 @@ final class DocumentVerifier
             if ($simple !== null && hash_equals(GatePasses::code($simple), $code)) {
                 return ['type' => 'Gate pass', 'entity' => $simple->entity_id, 'facts' => [
                     'Gate pass' => $simple->serial, 'Party' => $simple->party_name, 'Vehicle' => $simple->vehicle_no,
-                    'Bags' => number_format($simple->bag_count).' × '.rtrim(rtrim((string) $simple->kg_per_bag, '0'), '.').' kg',
-                    'Total weight (kg)' => (string) $simple->total_kg,
+                    'Bags' => ($simple->bag_count !== null ? number_format($simple->bag_count) : '—').' × '.($simple->kg_per_bag !== null ? rtrim(rtrim((string) $simple->kg_per_bag, '0'), '.').' kg' : '—'),
+                    'Total weight (kg)' => $simple->total_kg !== null ? (string) $simple->total_kg : '—',
+                    'Date' => $simple->date()->format('d M Y'),
                     'Issued' => $simple->created_at->timezone('Asia/Karachi')->format('d M Y H:i'),
                     'Status' => $simple->cancellation === null ? 'Valid' : 'CANCELLED: '.$simple->cancellation->reason,
                 ]];

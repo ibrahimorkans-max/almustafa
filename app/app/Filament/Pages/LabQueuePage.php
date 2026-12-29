@@ -14,6 +14,7 @@ use App\Models\Gate\GateEntry;
 use App\Models\Gate\LabTest;
 use App\Models\LoginAccount;
 use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action as PageAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Placeholder;
@@ -59,6 +60,17 @@ class LabQueuePage extends Page implements HasTable
 
     public static function canAccess(): bool
     {
+        $user = Filament::auth()->user();
+
+        if (! $user instanceof LoginAccount) {
+            return false;
+        }
+
+        // Check per-feature flags (lab tests)
+        if (TenantFeatureFlags::hidesLabTests()) {
+            return false;
+        }
+
         return self::can('lab.test') || self::can('lab.decide');
     }
 

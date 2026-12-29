@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Domain\Gate\LiveWeight;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
+use App\Support\TenantFeatureFlags;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,6 +16,7 @@ final class LiveWeightController extends Controller
 {
     public function store(Request $request, LiveWeight $live): JsonResponse
     {
+        abort_if(TenantFeatureFlags::hidesWeightScale(), 403, 'The weight scale is switched off for this company.');
         $data = $request->validate([
             'scale_id' => ['required', 'uuid'],
             'kg' => ['required', 'numeric'],

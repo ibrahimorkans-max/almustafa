@@ -6,11 +6,13 @@ namespace App\Filament\Resources\Procurement;
 
 use App\Domain\Procurement\RequirementService;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Procurement\PaddyRequirementResource\Pages;
 use App\Filament\Support\ProductSelect;
 use App\Filament\Support\Units;
 use App\Models\Masters\Party;
 use App\Models\Procurement\PaddyRequirement;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -25,7 +27,7 @@ use Filament\Tables\Table;
 
 class PaddyRequirementResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = PaddyRequirement::class;
 
@@ -45,7 +47,7 @@ class PaddyRequirementResource extends Resource
             ProductSelect::make('product_id', ['paddy'])->label(__('Paddy'))->required(),
             TextInput::make('quantity_maund')->label(__('Quantity (maund)'))->required()->regex(Units::DECIMAL_3),
             TextInput::make('target_rate_rupees')->label(__('Target rate (Rs per maund)'))->regex(Units::DECIMAL_2),
-            TextInput::make('moisture_max_percent')->label(__('Max moisture (%)'))->default('17')->regex(Units::DECIMAL_2),
+            TextInput::make('moisture_max_percent')->hidden(fn () => TenantFeatureFlags::hidesLabTests())->label(__('Max moisture (%)'))->default('17')->regex(Units::DECIMAL_2),
             DatePicker::make('delivery_from'),
             DatePicker::make('delivery_to')->afterOrEqual('delivery_from'),
             Textarea::make('notes')->columnSpanFull()->maxLength(2000),

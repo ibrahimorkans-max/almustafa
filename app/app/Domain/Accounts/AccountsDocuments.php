@@ -73,7 +73,7 @@ final class AccountsDocuments
             'number' => $bill->number, 'bill_date' => $bill->bill_date->toDateString(), 'party_id' => $bill->party_id,
             'payable_kg' => (string) $bill->payable_kg, 'gross_paise' => $bill->gross_paise, 'rate_cut_paise' => $bill->rate_cut_paise,
             'wht_paise' => $bill->wht_paise, 'net_paise' => $bill->net_paise,
-        ]);
+        ] + ($bill->discount_paise > 0 ? ['discount_paise' => $bill->discount_paise] : []));
     }
 
     public static function paymentCode(Payment $payment): string

@@ -12,6 +12,7 @@ use App\Models\Gate\GateEntry;
 use App\Models\Gate\GateEvent;
 use App\Models\Gate\Weighment;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Weight;
 
 /**
@@ -41,7 +42,7 @@ final class ManualWeight
             null,
             source: Weighment::SOURCE_MANUAL,
             reason: trim($reason) !== '' ? trim($reason) : null,
-            extraFlags: self::flags($evidence !== null, $reason),
+            extraFlags: self::flags($evidence !== null, $reason, $entry->entity_id),
         );
     }
 
@@ -101,9 +102,17 @@ final class ManualWeight
         }
     }
 
-    /** "typed by hand", and whether its slip and its reason are missing (for the weight checks). @return list<string> */
-    public static function flags(bool $hasSlip, ?string $reason): array
+    /**
+     * "typed by hand", and whether its slip and its reason are missing (for the weight checks).
+     *
+     * @return list<string>
+     */
+    public static function flags(bool $hasSlip, ?string $reason, ?string $entityId = null): array
     {
+        if (TenantFeatureFlags::hidesWeightScale($entityId)) {
+            return ['manual_entry'];   // no weighbridge at all: every weight is typed, nothing to check it against
+        }
+
         return [...['manual_entry'], ...($hasSlip ? [] : ['no_slip_evidence']), ...(trim((string) $reason) === '' ? ['no_reason'] : [])];
     }
 

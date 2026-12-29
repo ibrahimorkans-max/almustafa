@@ -13,6 +13,7 @@ use App\Models\Procurement\Sauda;
 use App\Models\Sales\DispatchOrder;
 use App\Models\Sales\QuickBill;
 use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Group;
@@ -77,7 +78,7 @@ class DispatchOrderResource extends Resource
 
         return $form->columns(2)->schema([
             ToggleButtons::make('mode')->label(__('How does it leave?'))->inline()->required()->default('gate')->live()->columnSpanFull()
-                ->options(['gate' => __('Vehicle at the weighbridge'), 'direct' => __('Direct — by hand, bike, small quantity (weight typed)')])
+                ->options(fn () => ['gate' => TenantFeatureFlags::hidesWeightScale() ? __('Vehicle at the gate') : __('Vehicle at the weighbridge'), 'direct' => __('Direct — by hand, bike, small quantity (weight typed)')])
                 ->icons(['gate' => 'heroicon-o-truck', 'direct' => 'heroicon-o-hand-raised']),
             Hidden::make('kind')->default('sale'),
             Select::make('sauda_id')->label(__('Sales sauda'))->required()->searchable()->live()
@@ -95,7 +96,7 @@ class DispatchOrderResource extends Resource
             Select::make('godown_id')->label(__('Load from godown'))->required($gate)->visible($gate)->options(fn () => RequisitionResource::godownOptions()),
             TextInput::make('quantity_kg')->label(__('Quantity (kg)'))->required($gate)->visible($gate)->regex(Units::DECIMAL_3),
             TextInput::make('bag_count')->label(__('Bags (packed rice)'))->integer()->minValue(1)->visible($gate),
-            TextInput::make('bag_weight_kg')->label(__('Bag size (kg)'))->regex(Units::DECIMAL_3)->requiredWith('bag_count')->visible($gate),
+            TextInput::make('bag_weight_kg')->label(__('Bag size (kg)'))->regex(Units::DECIMAL_3)->visible($gate),
             DateTimePicker::make('billed_at')->label(__('Date and time'))->seconds(false)->default(now('Asia/Karachi'))->timezone('Asia/Karachi')
                 ->required(fn (Get $get) => ! $gate($get))->visible(fn (Get $get) => ! $gate($get))->maxDate(now('Asia/Karachi')->addHour()),
             Group::make([

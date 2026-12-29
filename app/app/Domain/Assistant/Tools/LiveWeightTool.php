@@ -9,6 +9,7 @@ use App\Domain\Assistant\ToolResult;
 use App\Domain\Gate\LiveWeight;
 use App\Filament\Pages\LiveWeightPage;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 
 /** The weighbridge reading now. */
 final class LiveWeightTool extends Tool
@@ -21,6 +22,12 @@ final class LiveWeightTool extends Tool
     public function description(): string
     {
         return 'The weight on each weighbridge right now, and whether it is stable, moving or has no signal.';
+    }
+
+    /** Not where the SaaS owner hid the weight scale. */
+    public function availableTo(LoginAccount $me): bool
+    {
+        return ! TenantFeatureFlags::hidesWeightScale() && parent::availableTo($me);
     }
 
     public function permission(): string

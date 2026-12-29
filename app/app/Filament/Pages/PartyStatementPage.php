@@ -10,12 +10,15 @@ use App\Domain\Documents\PrintDelivery;
 use App\Domain\Messaging\WhatsAppFiles;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Filament\Concerns\TranslatesLabels;
+use App\Models\Accounts\LedgerAccount;
 use App\Models\Accounts\StatementShare;
+use App\Models\Accounts\VoucherLine;
 use App\Models\LoginAccount;
 use App\Models\Masters\Party;
 use App\Models\Masters\Product;
 use App\Models\Procurement\Sauda;
 use App\Support\Locales;
+use App\Support\Periods;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -26,6 +29,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
+use Filament\Forms\Set;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
@@ -90,6 +94,7 @@ class PartyStatementPage extends Page implements HasForms
         $today = now('Asia/Karachi');
         $this->form->fill([
             'party_id' => $this->party,
+            'period' => 'month',
             'from' => $today->copy()->startOfMonth()->toDateString(),
             'to' => $today->toDateString(),
             'type' => 'all', 'payment_status' => 'all',
@@ -106,8 +111,15 @@ class PartyStatementPage extends Page implements HasForms
                     ->where(fn ($q) => $q->where('name', 'ilike', '%'.$search.'%')->orWhere('code', 'ilike', '%'.$search.'%')->orWhere('contractor_code', 'ilike', '%'.$search.'%'))
                     ->orderBy('name')->limit(50)->get()->mapWithKeys(fn (Party $p) => [$p->id => "{$p->name} ({$p->code})"])->all())
                 ->getOptionLabelUsing(fn ($value) => ($p = Party::query()->find($value)) ? "{$p->name} ({$p->code})" : null),
-            DatePicker::make('from')->required()->live(),
-            DatePicker::make('to')->required()->live()->afterOrEqual('from'),
+            Select::make('period')->label(__('Period'))->options(Locales::options(Periods::OPTIONS))->live()->selectablePlaceholder(false)
+                ->afterStateUpdated(function (?string $state, Set $set): void {
+                    if (($range = Periods::range($state)) !== null) {
+                        $set('from', $range[0]->toDateString());
+                        $set('to', $range[1]->toDateString());
+                    }
+                }),
+            DatePicker::make('from')->required()->live()->afterStateUpdated(fn (Set $set) => $set('period', 'custom')),
+            DatePicker::make('to')->required()->live()->afterOrEqual('from')->afterStateUpdated(fn (Set $set) => $set('period', 'custom')),
             Select::make('view')->options(Locales::options(PartyStatementReport::VIEWS))->required()->live()->selectablePlaceholder(false),
             Select::make('type')->label(__('Transaction type'))->options(Locales::options(PartyStatementReport::TYPES))->live()->selectablePlaceholder(false),
             Select::make('product_id')->label(__('Product'))->searchable()->live()->options(fn () => Product::query()->orderBy('name')->pluck('name', 'id')->all()),
@@ -169,6 +181,16 @@ class PartyStatementPage extends Page implements HasForms
         $ready = fn () => $this->selectedParty() !== null;
 
         return [
+            Action::make('wholeAccount')->label(__('From the first entry'))->icon('heroicon-o-backward')->color('gray')->visible($ready)
+                ->tooltip(__('Shows the whole account, old records from paper included.'))
+                ->action(function (): void {
+                    $first = VoucherLine::query()->whereIn('ledger_account_id', LedgerAccount::query()->where('party_id', $this->selectedParty()?->id)->select('id'))->min('voucher_date');
+                    if ($first !== null) {
+                        $this->data['from'] = CarbonImmutable::parse((string) $first)->toDateString();
+                    }
+                    $this->data['to'] = now('Asia/Karachi')->toDateString();
+                    $this->data['period'] = 'custom';
+                }),
             Action::make('print')->label(__('Print'))->icon('heroicon-o-printer')->visible($ready)
                 ->action(function (): void {
                     [$party, $from, $to, $pdf] = $this->pdf();

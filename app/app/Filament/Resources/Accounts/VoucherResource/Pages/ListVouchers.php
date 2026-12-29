@@ -7,7 +7,9 @@ namespace App\Filament\Resources\Accounts\VoucherResource\Pages;
 use App\Domain\Accounts\ManualVouchers;
 use App\Domain\Sales\SalesBillService;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Accounts\VoucherResource;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\LedgerAccount;
 use App\Models\Accounts\Voucher;
@@ -30,7 +32,7 @@ use Filament\Resources\Pages\ListRecords;
 /** Manual entries. Payments to parties are not here: they go through payment requests and approval. */
 class ListVouchers extends ListRecords
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = VoucherResource::class;
 
@@ -50,7 +52,7 @@ class ListVouchers extends ListRecords
                         Select::make('party_id')->label(__('From party'))->required()->searchable()->live()
                             ->options(fn () => Party::query()->orderBy('name')->pluck('name', 'id')),
                         Select::make('into')->label(__('Into'))->required()->options($moneyLedgers),
-                        $amount(), $date(),
+                        $amount(), $date(), PrintedReceiptField::input(),
                         CheckboxList::make('invoices')->label(__('Against invoices (settled oldest first; any remainder is on account)'))
                             ->options(fn (Get $get) => self::openInvoices($get('party_id'))),
                         Textarea::make('narration')->maxLength(500),
@@ -59,7 +61,7 @@ class ListVouchers extends ListRecords
                         Party::query()->findOrFail($data['party_id']), LedgerAccount::query()->findOrFail($data['into']),
                         Units::rupeesToPaise($data['amount']), CarbonImmutable::parse($data['date'], 'Asia/Karachi'), $data['narration'] ?? null,
                         self::allocate(Units::rupeesToPaise($data['amount']), (array) ($data['invoices'] ?? [])),
-                    ))),
+                    ), $data[PrintedReceiptField::NAME] ?? null)),
                 self::contra('cash_to_bank', 'Cash → Bank (deposit)', 'cash', 'bank', 'heroicon-o-building-library'),
                 self::contra('bank_to_cash', 'Bank → Cash (withdrawal)', 'bank', 'cash', 'heroicon-o-banknotes'),
                 self::contra('bank_to_bank', 'Bank → Bank transfer', 'bank', 'bank', 'heroicon-o-arrows-right-left'),
@@ -156,7 +158,7 @@ class ListVouchers extends ListRecords
     }
 
     /** @param  callable(ManualVouchers): Voucher  $callback */
-    private function postVoucher(callable $callback): void
+    private function postVoucher(callable $callback, ?string $receiptNo = null): void
     {
         try {
             $voucher = $callback(app(ManualVouchers::class));
@@ -165,6 +167,7 @@ class ListVouchers extends ListRecords
 
             return;
         }
+        PrintedReceiptField::save($voucher, $receiptNo);
         Notification::make()->title(__('Posted :number', ['number' => $voucher->number]))->success()->send();
     }
 }

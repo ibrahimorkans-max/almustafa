@@ -9,12 +9,18 @@
 
     <div class="flex flex-wrap items-end gap-3">
         <div>
+            <label class="block text-xs font-medium text-gray-500" for="sr-period">{{ __('Period') }}</label>
+            <select id="sr-period" wire:model.live="period" class="rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
+                @foreach ($this->periods() as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach
+            </select>
+        </div>
+        <div>
             <label class="block text-xs font-medium text-gray-500" for="sr-from">{{ __('From') }}</label>
-            <input id="sr-from" type="date" wire:model.live="from" class="rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
+            <input id="sr-from" type="datetime-local" wire:model.live="from" class="rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500" for="sr-to">{{ __('To') }}</label>
-            <input id="sr-to" type="date" wire:model.live="to" class="rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
+            <input id="sr-to" type="datetime-local" wire:model.live="to" class="rounded-lg border-gray-300 text-sm dark:border-white/10 dark:bg-white/5">
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500" for="sr-cat">{{ __('Stock') }}</label>
@@ -73,5 +79,6 @@
     @empty
         <x-filament::section><p class="text-sm text-gray-500">{{ __('No stock movement in these dates.') }}</p></x-filament::section>
     @endforelse
+    <x-filament-actions::modals />
     <p class="text-xs text-gray-500">{{ __('From the stock ledger: every gate receipt, quick bill, dispatch, milling input and output, transfer and adjustment. 1 maund = 40 kg.') }}</p>
 </x-filament-panels::page>

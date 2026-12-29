@@ -38,6 +38,9 @@
         <td class="label" style="width: 17%;">Invoice no.</td><td class="mono b" style="width: 33%;">{{ $bill->number }}</td>
         <td class="label" style="width: 17%;">Invoice date</td><td style="width: 33%;">{{ $bill->bill_date->format('d M Y') }}</td>
     </tr>
+    @if ($bill->printedReceipt)
+        <tr><td class="label">Printed receipt no.</td><td colspan="3" class="mono b">{{ $bill->printedReceipt->number }}</td></tr>
+    @endif
     <tr>
         <td class="label">Payment due</td><td>{{ $bill->due_date->format('d M Y') }}</td>
         <td class="label">Vehicle</td><td class="mono">{{ PakistanIds::formatVehicleNumber((string) ($bill->snapshot['registration_no'] ?? '')) ?: '—' }}</td>
@@ -71,7 +74,7 @@
         <td class="num" style="{{ $cell }}">{{ number_format((float) $bill->quantity_kg, 3) }}</td>
         <td class="num" style="{{ $cell }}">{{ number_format((float) $maund, 3) }}</td>
         <td class="num" style="{{ $cell }}">{{ $m($bill->rate_paise_per_maund) }}</td>
-        <td class="num" style="{{ $cell }}">{{ $m($bill->taxable_paise) }}</td>
+        <td class="num" style="{{ $cell }}">{{ $m($bill->taxable_paise + $bill->discount_paise) }}</td>
         @if ($taxInvoice)
             <td class="num" style="{{ $cell }}">{{ $bill->tax_exempt ? 'Exempt' : $pct($bill->tax_rate_bp) }}</td>
             <td class="num" style="{{ $cell }}">{{ $m($bill->sales_tax_paise) }}</td>
@@ -89,7 +92,7 @@
                     <div>{!! nl2br(e($brand['invoice_terms'])) !!}</div>
                 @else
                     <div>Payment within {{ $bill->bill_date->diffInDays($bill->due_date) }} days of the invoice date, into the mill's bank account only.
-                        Weights are from the mill weighbridge slip quoted above.</div>
+                        Weights are from the mill's {{ \App\Support\TenantFeatureFlags::hidesWeightScale($bill->entity_id) ? 'weighment' : 'weighbridge' }} slip quoted above.</div>
                 @endif
                 @if (! $taxInvoice)
                     <div class="muted" style="margin-top: 3pt;">The seller is not registered for sales tax; no sales tax is charged on this invoice.</div>
@@ -106,7 +109,10 @@
         </td>
         <td style="width: 52%; vertical-align: top;">
             <table class="grid" style="margin-top: 0;">
-                <tr><td class="label" style="width: 62%;">Value excluding sales tax</td><td class="num" style="width: 38%;">{{ $m($bill->taxable_paise) }}</td></tr>
+                @if ($bill->discount_paise > 0)
+                    <tr><td class="label">Less: discount</td><td class="num">−{{ $m($bill->discount_paise) }}</td></tr>
+                @endif
+                <tr><td class="label" style="width: 62%;">Value excluding sales tax{{ $bill->discount_paise > 0 ? ' (after discount)' : '' }}</td><td class="num" style="width: 38%;">{{ $m($bill->taxable_paise) }}</td></tr>
                 @if ($taxInvoice)
                     <tr><td class="label">Sales tax{{ $bill->tax_exempt ? ' (exempt)' : ' @ '.$pct($bill->tax_rate_bp) }}</td><td class="num">{{ $m($bill->sales_tax_paise) }}</td></tr>
                     @if ($bill->further_tax_paise > 0)
@@ -122,7 +128,7 @@
     </tr>
 </table>
 
-@include('pdf.verify', ['small' => $small, 'note' => 'Computed from the weighment slip and the confirmed deal; amounts cannot be typed by hand.'])
+@include('pdf.verify', ['small' => $small, 'note' => 'Computed from the weighment slip and the confirmed deal'.($bill->discount_paise > 0 ? ', less the discount.' : '; amounts cannot be typed by hand.')])
 @include('pdf.signatures', ['signs' => [['Prepared by', 'تیار کنندہ'], ['Checked by (second person)', 'جانچ کنندہ'], ['Received by (buyer)', 'وصول کنندہ'], ['For '.$brand['name'], 'دستخط مجاز']]])
 </body>
 </html>

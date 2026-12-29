@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Accounts;
 
 use App\Domain\Accounts\PurchaseBillService;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Accounts\PaymentResource\Pages;
 use App\Filament\Support\AttachmentsPanel;
+use App\Filament\Support\PeriodFilter;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\LedgerAccount;
 use App\Models\Accounts\Payment;
 use App\Models\Accounts\PurchaseBill;
 use App\Models\Masters\Party;
 use App\Models\Masters\PartyBankAccount;
+use App\Support\Locales;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
@@ -37,7 +41,7 @@ use Filament\Tables\Table;
  */
 class PaymentResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Payment::class;
 
@@ -98,13 +102,14 @@ class PaymentResource extends Resource
         return $form->columns(2)->schema([
             Select::make('party_id')->label(__('Pay to'))->required()->searchable()->live()
                 ->options(fn () => Party::query()->where('status', 'active')->orderBy('name')->pluck('name', 'id')),
-            Select::make('mode')->options(\App\Support\Locales::options(Payment::MODES))->default('ibft')->required()->live(),
+            Select::make('mode')->options(Locales::options(Payment::MODES))->default('ibft')->required()->live(),
             Select::make('from_ledger_id')->label(__('From'))->required()
                 ->options(fn (Get $get) => LedgerAccount::query()->where('status', 'active')
                     ->where('kind', $get('mode') === 'cash' ? 'cash' : 'bank')->orderBy('name')->get()
                     ->mapWithKeys(fn (LedgerAccount $l) => [$l->id => $l->displayName()])),
             DatePicker::make('payment_date')->label(__('Date'))->default(now())->required(),
             TextInput::make('amount')->label(__('Amount (Rs)'))->required()->regex(Units::DECIMAL_2),
+            PrintedReceiptField::input(),
             CheckboxList::make('bills')->label(__('Against bills (settled oldest first; any remainder is on account)'))
                 ->options(fn (Get $get) => self::billOptions($get('party_id')))->columnSpanFull(),
             Placeholder::make('payee')->label(__('Paid into'))->columnSpanFull()
@@ -127,9 +132,10 @@ class PaymentResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['party', 'fromLedger']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['party', 'fromLedger', 'printedReceipt']))
             ->columns([
                 TextColumn::make('number')->searchable(),
+                PrintedReceiptField::column(),
                 TextColumn::make('payment_date')->label(__('Date'))->date('d M Y')->sortable(),
                 TextColumn::make('party.name')->label(__('Party'))->searchable(),
                 TextColumn::make('mode')->formatStateUsing(fn (string $state) => Payment::MODES[$state] ?? $state),
@@ -140,7 +146,7 @@ class PaymentResource extends Resource
                 TextColumn::make('reference')->label(__('Transaction / cheque'))->placeholder('—'),
             ])
             ->defaultSort('created_at', 'desc')
-            ->filters([SelectFilter::make('status')->options(\App\Support\Locales::options(self::STATUS_LABELS))])
+            ->filters([PeriodFilter::make('payment_date'), SelectFilter::make('status')->options(Locales::options(self::STATUS_LABELS))])
             ->actions([ViewAction::make()]);
     }
 
@@ -149,6 +155,7 @@ class PaymentResource extends Resource
         return $infolist->schema([
             Section::make()->columns(4)->schema([
                 TextEntry::make('number'),
+                PrintedReceiptField::entry(),
                 TextEntry::make('status')->badge()->color(fn (string $state) => self::statusColor($state))
                     ->formatStateUsing(fn (string $state) => self::STATUS_LABELS[$state] ?? $state),
                 TextEntry::make('party.name')->label(__('Party')),

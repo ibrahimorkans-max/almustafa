@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Gate;
 
+use App\Domain\Accounts\PrintedReceipts;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Auth\ActorContext;
 use App\Domain\Documents\DocumentNumbers;
@@ -15,6 +16,8 @@ use App\Models\Gate\GateEntry;
 use App\Models\Gate\GatePass;
 use App\Models\Gate\GatePassCancellation;
 use App\Models\Masters\Party;
+use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,8 +44,9 @@ final class GatePasses
     }
 
     /**
-     * @param  array{party_id?: string|null, party_name?: string|null, vehicle_no: string, bag_count: int|string, kg_per_bag: string|int|float,
-     *               goods?: string|null, purpose?: string|null, remarks?: string|null, gate_entry_id?: string|null}  $data
+     * @param  array{party_id?: string|null, party_name?: string|null, vehicle_no: string, bag_count?: int|string|null, kg_per_bag?: string|int|float|null,
+     *               goods?: string|null, purpose?: string|null, remarks?: string|null, gate_entry_id?: string|null,
+     *               pass_date?: string|null, printed_receipt_no?: string|null}  $data
      */
     public function issue(array $data): GatePass
     {
@@ -52,33 +56,47 @@ final class GatePasses
         $party = filled($data['party_id'] ?? null) ? Party::query()->find($data['party_id']) : null;
         $name = trim((string) ($data['party_name'] ?? '')) ?: (string) $party?->name;
         $vehicle = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) $data['vehicle_no'])));
-        $bags = (int) $data['bag_count'];
-        $perBag = trim((string) $data['kg_per_bag']);
+        // Both may be left out: the pass then says the vehicle and goods only.
+        $bags = filled($data['bag_count'] ?? null) ? (int) $data['bag_count'] : null;
+        $perBag = filled($data['kg_per_bag'] ?? null) ? trim((string) $data['kg_per_bag']) : null;
         if ($name === '') {
             throw new BusinessRuleViolation('Give the party\'s name.');
         }
         if ($vehicle === '' || mb_strlen($vehicle) > 30) {
             throw new BusinessRuleViolation('Give the vehicle number.');
         }
-        if ($bags < 1 || $bags > 100000) {
+        if ($bags !== null && ($bags < 1 || $bags > 100000)) {
             throw new BusinessRuleViolation('The number of bags must be 1 or more.');
         }
-        if (preg_match('/^\d{1,6}(\.\d{1,3})?$/', $perBag) !== 1 || bccomp($perBag, '0', 3) <= 0) {
+        if ($perBag !== null && (preg_match('/^\d{1,6}(\.\d{1,3})?$/', $perBag) !== 1 || bccomp($perBag, '0', 3) <= 0)) {
             throw new BusinessRuleViolation('The weight per bag must be more than 0 kg (e.g. 50 or 25.5).');
+        }
+        // The date on the pass: typed (an earlier day too), else today.
+        $today = CarbonImmutable::now('Asia/Karachi')->startOfDay();
+        try {
+            $date = filled($data['pass_date'] ?? null) ? CarbonImmutable::parse((string) $data['pass_date'], 'Asia/Karachi')->startOfDay() : $today;
+        } catch (InvalidFormatException) {
+            throw new BusinessRuleViolation('Give the date of the gate pass.');
+        }
+        if ($date->greaterThan($today)) {
+            throw new BusinessRuleViolation('The date of a gate pass cannot be in the future.');
         }
         $entry = filled($data['gate_entry_id'] ?? null) ? GateEntry::query()->find($data['gate_entry_id']) : null;
 
-        return DB::transaction(function () use ($data, $party, $name, $vehicle, $bags, $perBag, $entry): GatePass {
+        return DB::transaction(function () use ($data, $party, $name, $vehicle, $bags, $perBag, $entry, $date): GatePass {
             $pass = GatePass::query()->create([
                 'serial' => $this->numbers->next(DocumentNumbers::GATE_PASS),
                 'party_id' => $party?->id, 'party_name' => mb_substr($name, 0, 160), 'vehicle_no' => $vehicle, 'gate_entry_id' => $entry?->id,
-                'bag_count' => $bags, 'kg_per_bag' => $perBag, 'total_kg' => bcmul((string) $bags, $perBag, 3),
+                'bag_count' => $bags, 'kg_per_bag' => $perBag, 'total_kg' => $bags !== null && $perBag !== null ? bcmul((string) $bags, $perBag, 3) : null,
                 'goods' => filled($data['goods'] ?? null) ? mb_substr(trim((string) $data['goods']), 0, 160) : null,
                 'purpose' => ($data['purpose'] ?? 'other') === 'sale' ? 'sale' : 'other',
                 'remarks' => filled($data['remarks'] ?? null) ? mb_substr(trim((string) $data['remarks']), 0, 300) : null,
-                'created_by' => $this->actor->accountId(), 'created_at' => now(),
+                'pass_date' => $date->toDateString(), 'created_by' => $this->actor->accountId(), 'created_at' => now(),
             ]);
-            $this->audit->record('gate_pass.issued', $pass, null, null, ['serial' => $pass->serial, 'vehicle' => $vehicle, 'bags' => $bags]);
+            $this->audit->record('gate_pass.issued', $pass, null, null, ['serial' => $pass->serial, 'date' => $date->toDateString(), 'vehicle' => $vehicle, 'bags' => $bags]);
+            if (filled($data['printed_receipt_no'] ?? null)) {
+                app(PrintedReceipts::class)->set($pass, (string) $data['printed_receipt_no']);
+            }
 
             return $pass;
         });
@@ -114,7 +132,7 @@ final class GatePasses
         $entity = $this->tenant->runAsSystem(fn () => Entity::query()->find($pass->entity_id));
 
         return $this->pdf->render('gate.gate-pass', [
-            'title' => 'Gate pass '.$pass->serial, 'pass' => $pass->loadMissing(['party', 'cancellation']),
+            'title' => 'Gate pass '.$pass->serial, 'pass' => $pass->loadMissing(['party', 'cancellation', 'printedReceipt']),
         ] + ($pass->purpose === 'sale' ? ['brand_use' => 'sales'] : []), $entity, 'A5', $pass->serial, self::code($pass));
     }
 }

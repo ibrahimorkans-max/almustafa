@@ -29,6 +29,7 @@
         <td>
             <table style="width: 100%;">
                 <tr><td class="small muted" style="width: 45%;">Bill no.</td><td class="mono b">{{ $bill->number }}</td></tr>
+                @if ($bill->printedReceipt)<tr><td class="small muted">Printed receipt no.</td><td class="mono b">{{ $bill->printedReceipt->number }}</td></tr>@endif
                 <tr><td class="small muted">Bill date</td><td>{{ $bill->bill_date->format('d M Y') }}</td></tr>
                 <tr><td class="small muted">Payment due</td><td>{{ $bill->due_date->format('d M Y') }}</td></tr>
                 <tr><td class="small muted">Sauda</td><td class="mono">{{ $bill->snapshot['sauda_number'] ?? '—' }}</td></tr>
@@ -56,7 +57,7 @@
             <div class="words">{{ $words }}</div>
             <div class="box small">
                 Rate Rs {{ $m($bill->rate_paise_per_maund) }} per maund (40 kg) as agreed in the sauda.
-                @if ($bill->rate_cut_paise > 0) Quality rate cut Rs {{ $m((int) ($bill->snapshot['rate_cut_paise_per_maund'] ?? 0)) }} per maund from the lab result. @endif
+                @if ($bill->rate_cut_paise > 0) Quality rate cut Rs {{ $m((int) ($bill->snapshot['rate_cut_paise_per_maund'] ?? 0)) }} per maund{{ \App\Support\TenantFeatureFlags::hidesLabTests($bill->entity_id) ? '' : ' from the lab result' }}. @endif
                 @if ($bill->wht_paise > 0)
                     <div style="margin-top: 3pt;">Income tax of Rs {{ $m($bill->wht_paise) }} is withheld u/s 153(1)(a) ({{ $bill->wht_filer ? 'filer' : 'non-filer' }} rate) and paid to FBR in the seller's name; the seller can claim it.</div>
                 @endif
@@ -67,6 +68,9 @@
                 <tr><td class="label" style="width: 62%;">Gross value ({{ number_format((float) bcdiv($kg, '40', 3), 3) }} maund × Rs {{ $m($bill->rate_paise_per_maund) }})</td><td class="num">{{ $m($bill->gross_paise) }}</td></tr>
                 @if ($bill->rate_cut_paise > 0)
                     <tr><td class="label">Less: quality rate cut</td><td class="num">−{{ $m($bill->rate_cut_paise) }}</td></tr>
+                @endif
+                @if ($bill->discount_paise > 0)
+                    <tr><td class="label">Less: discount</td><td class="num">−{{ $m($bill->discount_paise) }}</td></tr>
                 @endif
                 @if ($bill->round_off_paise !== 0)
                     <tr><td class="label">Round off</td><td class="num">{{ $bill->round_off_paise < 0 ? '−' : '' }}{{ $m(abs($bill->round_off_paise)) }}</td></tr>
@@ -80,7 +84,7 @@
     </tr>
 </table>
 
-@include('pdf.verify', ['small' => $small, 'note' => 'Computed from the weighment slip, the lab result and the sauda rate; amounts cannot be typed by hand.'])
+@include('pdf.verify', ['small' => $small, 'note' => 'Computed from the weighment slip'.(\App\Support\TenantFeatureFlags::hidesLabTests($bill->entity_id) ? '' : ', the lab result').' and the sauda rate'.($bill->discount_paise > 0 ? ', less the discount.' : '; amounts cannot be typed by hand.')])
 @include('pdf.signatures', ['signs' => [['Accountant', 'اکاؤنٹنٹ'], ['Checked by (second person)', 'جانچ کنندہ'], ['Seller', 'فروخت کنندہ'], ['For '.$brand['name'], 'دستخط مجاز']]])
 </body>
 </html>

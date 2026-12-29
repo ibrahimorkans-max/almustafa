@@ -6,10 +6,12 @@ namespace App\Filament\Support;
 
 use App\Domain\Gate\GateService;
 use App\Domain\Gate\LabReport;
+use App\Domain\Gate\WeighModes;
 use App\Models\Gate\GateEntry;
 use App\Models\Gate\GateEvent;
 use App\Models\Gate\GatePriceVersion;
 use App\Models\Gate\LabTest;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
@@ -33,7 +35,7 @@ final class NegotiationActions
         return [
             Action::make('proposePrice')->label(__('Propose price'))->icon('heroicon-o-currency-rupee')->color('gray')
                 ->visible(fn (GateEntry $e) => $e->isOpen() && $e->direction === 'inbound' && $can('purchase.negotiate') && ! self::settled($e)
-                    && LabTest::query()->where('gate_entry_id', $e->id)->exists())
+                    && (! WeighModes::usesLab(WeighModes::of($e)) || LabTest::query()->where('gate_entry_id', $e->id)->exists()))
                 ->modalDescription(fn (GateEntry $e) => 'Offered (sauda) price: '.Units::paiseToRupees(app(GateService::class)->offeredPricePaise($e))
                     .' per maund. Last accepted: '.Units::paiseToRupees(app(GateService::class)->acceptedPrice($e)?->price_paise_per_maund)
                     .'. A new price is a new version; it is accepted by someone else.')
@@ -78,14 +80,14 @@ final class NegotiationActions
                 ->action(fn (GateEntry $e, array $data) => $run(fn (GateService $g) => $g->reopenSettlement($e, $data['reason']), 'Settlement reopened')),
             Action::make('proposeSettlement')->label(__('Caat & price settlement'))->icon('heroicon-o-calculator')->color('primary')
                 ->visible(fn (GateEntry $e) => $e->isOpen() && $e->direction === 'inbound' && $can('purchase.negotiate') && $e->tare_kg !== null && $e->gross_kg !== null
-                    && ! self::settled($e) && self::labDecision($e) === 'lab_accepted')
+                    && ! self::settled($e) && (! WeighModes::usesLab(WeighModes::of($e)) || self::labDecision($e) === 'lab_accepted'))
                 ->modalDescription(fn (GateEntry $e) => 'Net '.number_format((float) $e->net_kg, 3).' kg ('.Units::kgToMaund($e->net_kg).' maund). '
                     .'Payable weight = net − Waste Caat − (Caat per Maund × net maunds); stock receives the payable weight. '
                     .'Price: '.Units::paiseToRupees(app(GateService::class)->acceptedPrice($e)->price_paise_per_maund ?? app(GateService::class)->offeredPricePaise($e))
                     .' per maund (last accepted, else the sauda rate). Approved by someone else.')
                 ->fillForm(fn (GateEntry $e) => ['waste_kg' => (string) ($e->deduction_kg ?? '0'), 'per_maund_kg' => '0'])
                 ->form([
-                    TextInput::make('waste_kg')->label(__('Waste Caat (kg)'))->helperText(__('Unusable material; starts at the deduction the lab rules give.'))->required()->regex(Units::DECIMAL_3),
+                    TextInput::make('waste_kg')->label(__('Waste Caat (kg)'))->helperText(fn () => TenantFeatureFlags::hidesLabTests() ? __('Unusable material.') : __('Unusable material; starts at the deduction the lab rules give.'))->required()->regex(Units::DECIMAL_3),
                     TextInput::make('per_maund_kg')->label(__('Caat per Maund (kg per maund)'))->required()->regex(Units::DECIMAL_3),
                     Textarea::make('note')->maxLength(1000),
                 ])

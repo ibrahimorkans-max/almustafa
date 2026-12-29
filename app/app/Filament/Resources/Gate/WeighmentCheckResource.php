@@ -6,10 +6,12 @@ namespace App\Filament\Resources\Gate;
 
 use App\Domain\Gate\WeighmentChecks;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Gate\WeighmentCheckResource\Pages;
 use App\Models\Gate\Weighment;
 use App\Models\Gate\WeighmentCheck;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -30,7 +32,7 @@ use Illuminate\Support\HtmlString;
  */
 class WeighmentCheckResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Weighment::class;
 
@@ -48,6 +50,11 @@ class WeighmentCheckResource extends Resource
 
     public static function canViewAny(): bool
     {
+        // Hidden entirely for customers whose SaaS Owner turned the weight scale feature off.
+        if (TenantFeatureFlags::hidesWeightScale()) {
+            return false;
+        }
+
         $user = Filament::auth()->user();
 
         return $user instanceof LoginAccount && $user->hasPermission('weighment.review');

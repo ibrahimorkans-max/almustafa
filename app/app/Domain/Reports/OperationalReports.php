@@ -44,23 +44,23 @@ final class OperationalReports
 
         return match ($report) {
             'purchase_register' => [
-                ['Date', 'Voucher', 'Supplier', 'Slip', 'Sauda', 'Payable kg', 'Rate / maund', 'Gross', 'Rate cut', 'Round off', 'WHT s.153', 'Net payable', 'Status'],
+                ['Date', 'Voucher', 'Supplier', 'Slip', 'Sauda', 'Payable kg', 'Rate / maund', 'Gross', 'Rate cut', 'Discount', 'Round off', 'WHT s.153', 'Net payable', 'Status'],
                 PurchaseBill::query()->with('party')->whereBetween('bill_date', [$f, $t])->where('status', '<>', PurchaseBill::DRAFT)
                     ->orderBy('bill_date')->orderBy('number')->get()
                     ->map(fn (PurchaseBill $b) => [
                         $b->bill_date->toDateString(), $b->number, $b->party->name, $b->snapshot['gate_entry_number'] ?? '', $b->snapshot['sauda_number'] ?? '',
-                        $b->payable_kg, $rs($b->rate_paise_per_maund), $rs($b->gross_paise), $rs($b->rate_cut_paise), $rs($b->round_off_paise),
+                        $b->payable_kg, $rs($b->rate_paise_per_maund), $rs($b->gross_paise), $rs($b->rate_cut_paise), $rs($b->discount_paise), $rs($b->round_off_paise),
                         $rs($b->wht_paise), $rs($b->net_paise), $b->status,
                     ])->all(),
             ],
             'sales_register' => [
-                ['Date', 'Invoice', 'Type', 'Buyer', 'Buyer NTN', 'Buyer STRN', 'PCT', 'Quantity kg', 'Value excl. tax', 'Sales tax', 'Further tax', 'Round off', 'Total', 'Status'],
+                ['Date', 'Invoice', 'Type', 'Buyer', 'Buyer NTN', 'Buyer STRN', 'PCT', 'Quantity kg', 'Discount', 'Value excl. tax', 'Sales tax', 'Further tax', 'Round off', 'Total', 'Status'],
                 SalesBill::query()->with('party')->whereBetween('bill_date', [$f, $t])->where('status', '<>', SalesBill::DRAFT)
                     ->orderBy('bill_date')->orderBy('number')->get()
                     ->map(fn (SalesBill $b) => [
                         $b->bill_date->toDateString(), $b->number, $b->isSalesTaxInvoice() ? 'Sales tax invoice' : 'Invoice', $b->party->name,
                         PakistanIds::formatNtn($b->buyer_ntn), $b->buyer_strn, $b->pct_code,
-                        $b->quantity_kg, $rs($b->taxable_paise), $rs($b->sales_tax_paise), $rs($b->further_tax_paise),
+                        $b->quantity_kg, $rs($b->discount_paise), $rs($b->taxable_paise), $rs($b->sales_tax_paise), $rs($b->further_tax_paise),
                         $rs($b->round_off_paise), $rs($b->total_paise), $b->status,
                     ])->all(),
             ],

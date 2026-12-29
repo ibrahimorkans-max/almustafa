@@ -108,7 +108,7 @@ describe('reports and verification', function () {
         $this->f->karachiBuyer->forceFill(['name' => '=HYPERLINK("http://evil")'])->save();
 
         [$cols, $rows] = app(OperationalReports::class)->run('sales_register', now()->subDay(), now());
-        expect($cols[1])->toBe('Invoice')->and($rows)->toHaveCount(1)->and($rows[0][1])->toBe($bill->number)->and($rows[0][12])->toBe('422100.00');
+        expect($cols[1])->toBe('Invoice')->and($rows)->toHaveCount(1)->and($rows[0][1])->toBe($bill->number)->and($rows[0][13])->toBe('422100.00');
 
         $csv = app(OperationalReports::class)->csv('sales_register', now()->subDay(), now());
         expect($csv)->toContain("'=HYPERLINK")

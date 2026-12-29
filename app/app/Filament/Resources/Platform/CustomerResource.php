@@ -10,12 +10,14 @@ use App\Domain\Saas\CustomerAccess;
 use App\Domain\Saas\PaymentPage;
 use App\Domain\Saas\PlanLimits;
 use App\Domain\Saas\PlatformCompany;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Platform\CustomerResource\Pages;
 use App\Filament\Support\Units;
 use App\Models\Customer;
 use App\Models\Entity;
 use App\Models\LoginAccount;
 use App\Models\Plan;
+use App\Support\Locales;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Component;
@@ -47,7 +49,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CustomerResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Customer::class;
 
@@ -183,12 +185,14 @@ class CustomerResource extends Resource
                 TextInput::make('phone')->tel()->maxLength(20),
                 TextInput::make('email')->email()->maxLength(160),
                 Toggle::make('payment_page')->label(__('Shows the payment page'))->helperText(__('Counts when the payment page is shown to selected customers only.')),
+                Toggle::make('hide_lab_tests')->label(__('Hides lab tests'))->helperText(__('This customer sees no lab test screens or related functionality.')),
+                Toggle::make('hide_weight_scale')->label(__('Hides weight scale'))->helperText(__('This customer sees no weight scale screens or related functionality.')),
                 Textarea::make('address')->maxLength(500),
                 Textarea::make('notes')->maxLength(2000),
             ]),
             Section::make(__('Subscription'))->columns(3)->schema([
                 Select::make('plan_id')->label(__('Plan'))->options(fn () => self::planOptions())->placeholder(__('No plan: everything')),
-                Select::make('status')->options(\App\Support\Locales::options(self::STATUSES))->required()->native(false)
+                Select::make('status')->options(Locales::options(self::STATUSES))->required()->native(false)
                     ->disableOptionWhen(fn (string $value, ?Customer $record) => $record !== null && in_array($value, [Customer::SUSPENDED, Customer::CANCELLED], true) && self::holdsPlatform($record))
                     ->helperText(__('Paused or closed: its people are signed out and cannot sign in.')),
                 DateTimePicker::make('trial_ends_at')->label(__('Trial ends'))->seconds(false)->visible(fn ($get) => $get('status') === Customer::TRIAL),
@@ -227,6 +231,8 @@ class CustomerResource extends Resource
                 TextColumn::make('alias')->label(__('Alias'))->placeholder('—')->searchable()->color('primary')->weight('medium'),
                 ToggleColumn::make('payment_page')->label(__('Payment page'))->tooltip(__('Shown to this customer when the payment page is for selected customers only'))
                     ->visible(fn () => PaymentPage::mode() === 'selected'),
+                ToggleColumn::make('hide_lab_tests')->label(__('Hide lab tests'))->tooltip(__('This customer sees no lab test functionality at all.')),
+                ToggleColumn::make('hide_weight_scale')->label(__('Hide weight scale'))->tooltip(__('This customer sees no weight scale functionality at all.')),
                 TextColumn::make('plan.name')->label(__('Plan'))->placeholder(__('Everything')),
                 TextColumn::make('status')->badge()
                     ->formatStateUsing(fn (string $state, Customer $r) => match (true) {
@@ -248,7 +254,7 @@ class CustomerResource extends Resource
                 TextColumn::make('vehicles')->label(__('Vehicles this month'))->state(fn (Customer $r) => $usage($r, 'vehicles')),
                 TextColumn::make('created_at')->label(__('Since'))->date('d M Y')->sortable(),
             ])
-            ->filters([SelectFilter::make('status')->options(\App\Support\Locales::options(self::STATUSES))])
+            ->filters([SelectFilter::make('status')->options(Locales::options(self::STATUSES))])
             ->bulkActions([
                 BulkAction::make('showPayment')->label(__('Show the payment page'))->icon('heroicon-o-eye')
                     ->action(fn (Collection $records) => self::paymentPage($records, true)),

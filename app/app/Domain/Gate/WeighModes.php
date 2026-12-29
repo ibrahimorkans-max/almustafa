@@ -11,9 +11,11 @@ use App\Domain\Shared\BusinessRuleViolation;
 use App\Domain\Tenancy\TenantContext;
 use App\Models\Entity;
 use App\Models\Gate\GateEntry;
+use App\Models\Gate\GateEvent;
 use App\Models\LoginAccount;
 use App\Models\WeighmentModeChange;
 use App\Models\WeighmentModeConfig;
+use App\Support\TenantFeatureFlags;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -78,6 +80,9 @@ final class WeighModes
     public static function effective(?string $entityId): array
     {
         $self = app(self::class);
+        if (TenantFeatureFlags::hidesLabTests($entityId)) {
+            return ['modes' => [self::NO_LAB], 'version' => 'lab-hidden', 'level' => 'platform'];   // no lab at all for this customer
+        }
 
         return $self->cache[$entityId ?? ''] ??= app(TenantContext::class)->runAsSystem(function () use ($entityId): array {
             if ($entityId !== null) {
@@ -150,7 +155,15 @@ final class WeighModes
             return null;
         }
 
-        return $entry->weigh_mode ?? self::legacy($entry->entity_id);
+        $mode = $entry->weigh_mode ?? self::legacy($entry->entity_id);
+        // Lab tests hidden while this vehicle still waited for the lab: it goes on without one. A lot the lab already
+        // decided, and a finished visit, keep their own mode.
+        if ($mode !== self::NO_LAB && $entry->exists && TenantFeatureFlags::hidesLabTests($entry->entity_id) && $entry->isOpen()
+            && ! GateEvent::query()->where('gate_entry_id', $entry->id)->whereIn('event', ['lab_accepted', 'lab_rejected', 'slip_issued'])->exists()) {
+            return self::NO_LAB;
+        }
+
+        return $mode;
     }
 
     /** Weighed before the lab (modes 1 and 3). */

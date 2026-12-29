@@ -13,6 +13,7 @@ use App\Filament\Concerns\TranslatesLabels;
 use App\Models\Entity;
 use App\Models\LoginAccount;
 use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\ColorPicker;
@@ -138,7 +139,7 @@ class BrandingPage extends Page implements HasForms
             ]),
             Section::make(__('Text on documents'))->schema([
                 Textarea::make('invoice_terms')->label(__('Terms on sales invoices'))->maxLength(1500)->rows(3)
-                    ->helperText(__('Empty: the standard terms (payment days, weights from the weighbridge slip).')),
+                    ->helperText(TenantFeatureFlags::hidesWeightScale() ? __('Empty: the standard terms (payment days, weights from the slip).') : __('Empty: the standard terms (payment days, weights from the weighbridge slip).')),
                 TextInput::make('slip_note')->label(__('Note on weighment and vehicle slips'))->maxLength(300)
                     ->placeholder(__('Keep this slip until payment. Complaints within 24 hours.')),
                 TextInput::make('footer_note')->label(__('Footer line on every document'))->maxLength(200)

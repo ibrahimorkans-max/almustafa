@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Auth;
 
+use App\Domain\Security\TestingMode;
 use App\Models\IpAllowlistEntry;
 use App\Models\LoginAccount;
 use Symfony\Component\HttpFoundation\IpUtils;
@@ -18,7 +19,7 @@ final class IpAllowlistPolicy
     {
         // A new person's first sign-in opens no screen until the e-mail is confirmed: let in from any network
         // (an Owner's network is added when it is finished, FirstSignIn::complete).
-        if ($account->needsFirstSignIn()) {
+        if (TestingMode::active() || $account->needsFirstSignIn()) {
             return true;
         }
 

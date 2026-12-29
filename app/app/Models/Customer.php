@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Audit\Auditable;
+use App\Domain\Gate\WeighModes;
+use App\Support\TenantFeatureFlags;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +34,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $alias the product owner's own name for the account (platform screens only)
  * @property bool $payment_page sees "My subscription" when it is shown to selected customers only
  * @property int|null $lifetime_paid_paise paid once for lifetime access
+ * @property bool $hide_lab_tests whether the platform hides lab tests for this customer
+ * @property bool $hide_weight_scale whether the platform hides weight scale for this customer
  * @property Carbon $created_at
  */
 class Customer extends Model
@@ -49,11 +53,20 @@ class Customer extends Model
 
     public const CANCELLED = 'cancelled';
 
-    protected $fillable = ['code', 'name', 'status', 'plan_id', 'trial_ends_at', 'lifetime', 'lifetime_since', 'source', 'contact_name', 'phone', 'email', 'address', 'notes', 'alias', 'payment_page', 'lifetime_paid_paise'];
+    protected $fillable = ['code', 'name', 'status', 'plan_id', 'trial_ends_at', 'lifetime', 'lifetime_since', 'source', 'contact_name', 'phone', 'email', 'address', 'notes', 'alias', 'payment_page', 'lifetime_paid_paise', 'hide_lab_tests', 'hide_weight_scale'];
 
     protected function casts(): array
     {
-        return ['trial_ends_at' => 'datetime', 'lifetime' => 'boolean', 'lifetime_since' => 'datetime', 'bank_email_enabled' => 'boolean', 'payment_page' => 'boolean', 'lifetime_paid_paise' => 'integer'];
+        return ['trial_ends_at' => 'datetime', 'lifetime' => 'boolean', 'lifetime_since' => 'datetime', 'bank_email_enabled' => 'boolean', 'payment_page' => 'boolean', 'lifetime_paid_paise' => 'integer', 'hide_lab_tests' => 'boolean', 'hide_weight_scale' => 'boolean'];
+    }
+
+    protected static function booted(): void
+    {
+        // A feature hidden or shown again counts at once, also for the weighing modes that follow from it.
+        static::saved(function (): void {
+            TenantFeatureFlags::forget();
+            WeighModes::forget();
+        });
     }
 
     /** @return HasMany<Entity, $this> */

@@ -10,6 +10,7 @@ use App\Domain\Gate\WeighmentChecks;
 use App\Models\Gate\GateEntry;
 use App\Models\Gate\Weighment;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\PakistanIds;
 
 /** Marks the latest weight of a vehicle OK, or queries it. */
@@ -38,6 +39,12 @@ final class CheckWeightTool extends Tool
     public function required(): array
     {
         return ['vehicle', 'decision'];
+    }
+
+    /** Not where the SaaS owner hid the weight scale. */
+    public function availableTo(LoginAccount $me): bool
+    {
+        return ! TenantFeatureFlags::hidesWeightScale() && parent::availableTo($me);
     }
 
     public function permission(): string

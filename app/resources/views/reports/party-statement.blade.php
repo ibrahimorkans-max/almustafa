@@ -42,17 +42,17 @@
 @if (in_array($view, ['detailed', 'payments'], true))
     <table class="grid" repeat_header="1">
         <thead>
-            <tr style="font-size: 8pt;"><th style="width: 11%;">Date</th><th style="width: 17%;">Voucher</th><th>Particulars</th><th class="r" style="width: 14%;">Debit (Rs)</th><th class="r" style="width: 14%;">Credit (Rs)</th><th class="r" style="width: 16%;">Balance (Rs)</th></tr>
+            <tr style="font-size: 8pt;"><th style="width: 11%;">Date</th><th style="width: 15%;">Voucher</th><th style="width: 10%;">Receipt no.</th><th>Particulars</th><th style="width: 13%;">Product</th><th class="r" style="width: 12%;">Debit (Rs)</th><th class="r" style="width: 12%;">Credit (Rs)</th><th class="r" style="width: 16%;">Balance (Rs)</th></tr>
         </thead>
         <tbody>
-            <tr style="font-size: 8pt;"><td colspan="5" class="b">Opening balance</td><td class="num b">{{ $bal($s['opening']) }}</td></tr>
+            <tr style="font-size: 8pt;"><td colspan="7" class="b">Opening balance</td><td class="num b">{{ $bal($s['opening']) }}</td></tr>
             @foreach ($view === 'payments' ? $s['payments'] : $s['lines'] as $l)
                 <tr style="font-size: 8pt;">
-                    <td>{{ $d($l['date']) }}</td><td class="mono" style="font-size: 7pt;">{{ $l['number'] }}</td><td>{{ $l['memo'] ?? $l['narration'] }}</td>
+                    <td>{{ $d($l['date']) }}</td><td class="mono" style="font-size: 7pt;">{{ $l['number'] }}</td><td class="mono" style="font-size: 7pt;">{{ $l['receipt_no'] ?? '' }}</td><td>{{ $l['memo'] ?? $l['narration'] }}</td><td>{{ $l['product'] ?? '' }}</td>
                     <td class="num">{{ $l['dr'] ? $money($l['dr']) : '' }}</td><td class="num">{{ $l['cr'] ? $money($l['cr']) : '' }}</td><td class="num">{{ $bal($l['balance']) }}</td>
                 </tr>
             @endforeach
-            <tr class="grand" style="font-size: 9pt;"><td colspan="5">Closing balance</td><td class="num">{{ $bal($s['closing']) }}</td></tr>
+            <tr class="grand" style="font-size: 9pt;"><td colspan="7">Closing balance</td><td class="num">{{ $bal($s['closing']) }}</td></tr>
         </tbody>
     </table>
 @endif

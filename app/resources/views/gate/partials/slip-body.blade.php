@@ -20,11 +20,11 @@
 @endforeach
 
 <table class="grid">
-    <tr><th>Weighment</th><th>Time (PKT)</th><th>Scale · source</th><th>By</th><th class="r">Weight</th></tr>
+    <tr><th>Weighment</th><th>Time (PKT)</th>@if (! $d['noScale'])<th>Scale · source</th>@endif<th>By</th><th class="r">Weight</th></tr>
     @forelse ($d['weighments'] as $w)
         <tr>
             <td>{{ $w['kind'] }}@if ($w['note'] !== '')<br><span class="small muted">{{ $w['note'] }}</span>@endif</td>
-            <td>{{ $w['when'] }}</td><td>{{ $w['scale'] }} · {{ $w['source'] }}</td><td>{{ $w['by'] }}</td><td class="num">{{ $w['weight'] }}</td>
+            <td>{{ $w['when'] }}</td>@if (! $d['noScale'])<td>{{ $w['scale'] }} · {{ $w['source'] }}</td>@endif<td>{{ $w['by'] }}</td><td class="num">{{ $w['weight'] }}</td>
         </tr>
     @empty
         <tr><td colspan="5" class="muted">Not weighed yet.</td></tr>
@@ -111,7 +111,7 @@
 @endif
 
 @if ($inbound && (($d['settlement'] ?? []) !== []))
-    @include('pdf.signatures', ['signs' => [['Weighbridge operator', 'کانٹا آپریٹر'], ['Prepared by', 'تیار کنندہ'], ['Checked by (second person)', 'جانچ کنندہ'], ['Approved by', 'منظور کنندہ']]])
+    @include('pdf.signatures', ['signs' => [$d['noScale'] ? ['Gate keeper', 'گیٹ کیپر'] : ['Weighbridge operator', 'کانٹا آپریٹر'], ['Prepared by', 'تیار کنندہ'], ['Checked by (second person)', 'جانچ کنندہ'], ['Approved by', 'منظور کنندہ']]])
 @else
-    @include('pdf.signatures', ['signs' => [['Weighbridge operator', 'کانٹا آپریٹر'], ['Checked by (second person)', 'جانچ کنندہ'], ['Driver', 'ڈرائیور']]])
+    @include('pdf.signatures', ['signs' => [$d['noScale'] ? ['Gate keeper', 'گیٹ کیپر'] : ['Weighbridge operator', 'کانٹا آپریٹر'], ['Checked by (second person)', 'جانچ کنندہ'], ['Driver', 'ڈرائیور']]])
 @endif

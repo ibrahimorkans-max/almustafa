@@ -20,6 +20,7 @@ use App\Models\LoginAccount;
 use App\Models\Masters\Godown;
 use App\Models\Masters\Party;
 use App\Models\Masters\Product;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -85,6 +86,11 @@ class LiveWeightBoard extends Widget implements HasActions, HasForms
 
     public static function canView(): bool
     {
+        // Hidden entirely for customers whose SaaS Owner turned the weight scale feature off.
+        if (TenantFeatureFlags::hidesWeightScale()) {
+            return false;
+        }
+
         $user = Filament::auth()->user();
 
         return $user instanceof LoginAccount && ($user->hasPermission('gate.entry') || $user->hasPermission('weighment.capture') || $user->hasPermission('dashboard.view'));
@@ -302,6 +308,7 @@ class LiveWeightBoard extends Widget implements HasActions, HasForms
                             app(GateService::class)->markUnloaded($entry, godown: $godown);
                             $entry->refresh();
                         }
+
                         // The vehicle's next weight is recorded now; the other one is noted and used when its step comes.
                         return [$entry, app(ManualWeight::class)->noteKnown($entry, (string) $data['kind'], (string) $data['weight_kg'], (string) ($data['reason'] ?? ''),
                             $file instanceof TemporaryUploadedFile ? (string) $file->get() : null)];

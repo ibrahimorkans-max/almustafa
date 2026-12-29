@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging;
 
 use App\Domain\Accounts\PurchaseBillService;
+use App\Domain\Accounts\VoucherProducts;
 use App\Domain\Gate\LabReport;
 use App\Domain\Sales\SalesBillService;
 use App\Models\Accounts\LedgerAccount;
@@ -14,6 +15,7 @@ use App\Models\Gate\GateEntry;
 use App\Models\LoginAccount;
 use App\Models\Masters\Party;
 use App\Models\Sales\SalesBill;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 
 /**
@@ -51,7 +53,7 @@ final class PartyStatement
                     'dr' => $l->dr_paise, 'cr' => $l->cr_paise, 'balance' => $balance,
                 ];
             }
-            $entries = array_reverse(array_slice($entries, -$limit));
+            $entries = app(VoucherProducts::class)->addTo(array_reverse(array_slice($entries, -$limit)));
         }
 
         $vehicles = GateEntry::query()->with('product')->where('party_id', $party->id)
@@ -60,7 +62,7 @@ final class PartyStatement
                 'date' => $e->arrived_at, 'token' => $e->token_serial !== null || $e->token_no !== null ? $e->tokenLabel() : null, 'number' => $e->number, 'vehicle' => $e->vehicleLabel(),
                 'item' => $e->itemLabel(), 'direction' => $e->direction, 'status' => str_replace('_', ' ', $e->status),
                 'gross' => $e->gross_kg, 'tare' => $e->tare_kg, 'net' => $e->net_kg, 'payable' => $e->payable_kg,
-                'lab' => $e->direction === 'inbound' && $e->purpose !== 'other' ? LabReport::decisionLabel(LabReport::for($e)) : null,
+                'lab' => ! TenantFeatureFlags::hidesLabTests($e->entity_id) && $e->direction === 'inbound' && $e->purpose !== 'other' ? LabReport::decisionLabel(LabReport::for($e)) : null,
             ])->all();
 
         $purchases = app(PurchaseBillService::class);

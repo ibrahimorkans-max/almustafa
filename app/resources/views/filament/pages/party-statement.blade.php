@@ -42,16 +42,16 @@
         @if (in_array($view, ['detailed', 'payments'], true))
             <x-filament::section :heading="$view === 'payments' ? 'Payments and receipts' : 'Account entries'">
                 <div class="overflow-x-auto"><table class="w-full">
-                    <thead><tr><th class="{{ $th }}">{{ __('Date') }}</th><th class="{{ $th }}">{{ __('Voucher') }}</th><th class="{{ $th }}">{{ __('Particulars') }}</th><th class="{{ $thr }}">{{ __('Debit') }}</th><th class="{{ $thr }}">{{ __('Credit') }}</th><th class="{{ $thr }}">{{ __('Balance') }}</th></tr></thead>
+                    <thead><tr><th class="{{ $th }}">{{ __('Date') }}</th><th class="{{ $th }}">{{ __('Voucher') }}</th><th class="{{ $th }}">{{ __('Printed receipt no.') }}</th><th class="{{ $th }}">{{ __('Particulars') }}</th><th class="{{ $th }}">{{ __('Product') }}</th><th class="{{ $thr }}">{{ __('Debit') }}</th><th class="{{ $thr }}">{{ __('Credit') }}</th><th class="{{ $thr }}">{{ __('Balance') }}</th></tr></thead>
                     <tbody>
-                        <tr><td class="{{ $td }}" colspan="5">{{ __('Opening balance') }}</td><td class="{{ $tdr }}">{{ $bal($s['opening']) }}</td></tr>
+                        <tr><td class="{{ $td }}" colspan="7">{{ __('Opening balance') }}</td><td class="{{ $tdr }}">{{ $bal($s['opening']) }}</td></tr>
                         @forelse ($view === 'payments' ? $s['payments'] : $s['lines'] as $l)
-                            <tr class="{{ $row }}"><td class="{{ $td }}">{{ $d($l['date']) }}</td><td class="{{ $td }} font-mono">{{ $l['number'] }}</td><td class="{{ $td }}">{{ $l['memo'] ?? $l['narration'] }}</td>
+                            <tr class="{{ $row }}"><td class="{{ $td }}">{{ $d($l['date']) }}</td><td class="{{ $td }} font-mono">{{ $l['number'] }}</td><td class="{{ $td }} font-mono">{{ $l['receipt_no'] ?? '' }}</td><td class="{{ $td }}">{{ $l['memo'] ?? $l['narration'] }}</td><td class="{{ $td }}">{{ $l['product'] ?? '' }}</td>
                                 <td class="{{ $tdr }}">{{ $l['dr'] ? $money($l['dr']) : '' }}</td><td class="{{ $tdr }}">{{ $l['cr'] ? $money($l['cr']) : '' }}</td><td class="{{ $tdr }}">{{ $bal($l['balance']) }}</td></tr>
                         @empty
-                            <tr><td class="{{ $td }} text-gray-500" colspan="6">{{ __('No entries in this period.') }}</td></tr>
+                            <tr><td class="{{ $td }} text-gray-500" colspan="8">{{ __('No entries in this period.') }}</td></tr>
                         @endforelse
-                        <tr class="{{ $row }} font-semibold"><td class="{{ $td }}" colspan="5">{{ __('Closing balance') }}</td><td class="{{ $tdr }}">{{ $bal($s['closing']) }}</td></tr>
+                        <tr class="{{ $row }} font-semibold"><td class="{{ $td }}" colspan="7">{{ __('Closing balance') }}</td><td class="{{ $tdr }}">{{ $bal($s['closing']) }}</td></tr>
                     </tbody>
                 </table></div>
             </x-filament::section>

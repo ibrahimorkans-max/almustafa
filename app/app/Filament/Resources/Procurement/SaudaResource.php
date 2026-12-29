@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Procurement;
 
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Procurement\SaudaResource\Pages;
 use App\Filament\Support\HidesArchived;
 use App\Filament\Support\PrintButton;
@@ -14,6 +15,8 @@ use App\Models\LoginAccount;
 use App\Models\Masters\Product;
 use App\Models\Procurement\Sauda;
 use App\Models\Procurement\SaudaEvent;
+use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Section;
@@ -35,9 +38,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class SaudaResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
-
     use HidesArchived;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Sauda::class;
 
@@ -112,7 +114,7 @@ class SaudaResource extends Resource
                 TextInput::make('rate_rupees')->label(__('Rate (Rs per maund)'))->required()->regex(Units::DECIMAL_2),
                 TextInput::make('tolerance_percent')->label(__('Delivery tolerance (± %)'))->default('5')->regex(Units::DECIMAL_2),
                 TextInput::make('brokerage_rupees')->label(__('Brokerage (Rs per maund)'))->default('0')->regex(Units::DECIMAL_2),
-                TextInput::make('moisture_max_percent')->label(__('Max moisture (%)'))->default('17')->regex(Units::DECIMAL_2),
+                TextInput::make('moisture_max_percent')->hidden(fn () => TenantFeatureFlags::hidesLabTests())->label(__('Max moisture (%)'))->default('17')->regex(Units::DECIMAL_2),
                 TextInput::make('payment_days')->integer()->minValue(0)->maxValue(365)->default(0),
                 DatePicker::make('delivery_from')->required(),
                 DatePicker::make('delivery_to')->required()->afterOrEqual('delivery_from'),
@@ -135,7 +137,7 @@ class SaudaResource extends Resource
             'rate_paise_per_maund' => Units::rupeesToPaise((string) $data['rate_rupees']),
             'tolerance_bp' => Units::percentToBp((string) ($data['tolerance_percent'] ?? '5')) ?? 500,
             'brokerage_paise_per_maund' => Units::rupeesToPaise((string) ($data['brokerage_rupees'] ?? '0')),
-            'quality_terms' => ['moisture_max_bp' => Units::percentToBp((string) ($data['moisture_max_percent'] ?? '17'))],
+            'quality_terms' => TenantFeatureFlags::hidesLabTests() ? null : ['moisture_max_bp' => Units::percentToBp((string) ($data['moisture_max_percent'] ?? '17'))],
             'payment_days' => (int) ($data['payment_days'] ?? 0),
             'delivery_from' => $data['delivery_from'],
             'delivery_to' => $data['delivery_to'],
@@ -159,7 +161,7 @@ class SaudaResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
-                SelectFilter::make('status')->options(\App\Support\Locales::options(array_combine(
+                SelectFilter::make('status')->options(Locales::options(array_combine(
                     ['draft', 'pending_approval', 'confirmed', 'in_delivery', 'completed', 'cancelled', 'expired'],
                     ['Draft', 'Pending approval', 'Confirmed', 'In delivery', 'Completed', 'Cancelled', 'Expired'],
                 ))),
@@ -191,7 +193,7 @@ class SaudaResource extends Resource
                 TextEntry::make('delivery_from')->date(),
                 TextEntry::make('delivery_to')->date(),
                 TextEntry::make('payment_days'),
-                TextEntry::make('quality_terms.moisture_max_bp')->label(__('Max moisture'))->formatStateUsing(fn ($state) => Units::bpToPercent($state === null ? null : (int) $state)),
+                TextEntry::make('quality_terms.moisture_max_bp')->hidden(fn () => TenantFeatureFlags::hidesLabTests())->label(__('Max moisture'))->formatStateUsing(fn ($state) => Units::bpToPercent($state === null ? null : (int) $state)),
                 TextEntry::make('close_reason')->placeholder('—')->columnSpan(2),
             ]),
             InfoSection::make('History')->schema([

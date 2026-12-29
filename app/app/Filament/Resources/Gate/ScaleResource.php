@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Gate;
 
 use App\Domain\Tenancy\TenantContext;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Pages\ConnectWeighbridge;
 use App\Filament\Resources\Gate\ScaleResource\Pages;
 use App\Filament\Resources\Gate\ScaleResource\RelationManagers\CertificatesRelationManager;
 use App\Filament\Support\Units;
 use App\Models\Gate\Scale;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Weight;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -23,7 +25,7 @@ use Illuminate\Validation\Rules\Unique;
 
 class ScaleResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Scale::class;
 
@@ -36,6 +38,16 @@ class ScaleResource extends Resource
     protected static ?string $slug = 'weighbridges';
 
     protected static ?int $navigationSort = 80;
+
+    public static function canViewAny(): bool
+    {
+        // Hidden entirely for customers whose SaaS Owner turned the weight scale feature off.
+        if (TenantFeatureFlags::hidesWeightScale()) {
+            return false;
+        }
+
+        return parent::canViewAny();
+    }
 
     public static function form(Form $form): Form
     {

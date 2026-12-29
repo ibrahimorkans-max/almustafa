@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers\Filament;
 
 use App\Domain\Assistant\Prerequisites;
+use App\Filament\Concerns\Translated;
 use App\Filament\Pages\Auth\ForgotPassword;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\ChangePassword;
@@ -103,7 +104,7 @@ class AdminPanelProvider extends PanelProvider
             // reach it (an unknown component is refused as "page expired" and the page reloads).
             ->livewireComponents([LiveWeightBoard::class])
             // In the chosen language (the groups of the pages are translated the same way, see TranslatesLabels).
-            ->navigationGroups(array_map(fn (string $group) => NavigationGroup::make(fn () => __($group)), self::NAVIGATION_GROUPS))
+            ->navigationGroups(array_map(fn (string $group) => NavigationGroup::make(fn () => Translated::group($group)), self::NAVIGATION_GROUPS))
             ->userMenuItems([
                 MenuItem::make()->label(fn () => __('Switch entity / account'))->icon('heroicon-o-arrows-right-left')
                     ->url(fn () => SwitchContext::getUrl()),
@@ -155,6 +156,8 @@ class AdminPanelProvider extends PanelProvider
             // which Filament's prebuilt stylesheet lacks. Built by `npm run build:screens`.
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.hooks.screens-css'))
             // SaaS: read-only for an overdue payment, an invoice due, the trial ending.
+            ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.hooks.testing-mode-banner'))
+            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE, fn () => view('filament.hooks.testing-mode-banner'))
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.hooks.billing-banner'))
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.hooks.visibility-banner'))
             ->authenticatedRoutes(function (): void {

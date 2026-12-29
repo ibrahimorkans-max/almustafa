@@ -11,6 +11,7 @@ use App\Domain\Tenancy\TenantContext;
 use App\Filament\Concerns\TranslatesLabels;
 use App\Models\LoginAccount;
 use App\Models\Role;
+use App\Support\TenantFeatureFlags;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Section;
@@ -54,7 +55,7 @@ class ManualWeighingPage extends Page implements HasForms
     {
         $user = Filament::auth()->user();
 
-        return $user instanceof LoginAccount && $user->isOwner() && ! $user->isPlatformAdmin();
+        return $user instanceof LoginAccount && $user->isOwner() && ! $user->isPlatformAdmin() && ! TenantFeatureFlags::hidesWeightScale();
     }
 
     /** One firm chosen (not "All firms"): its setting is shown. */

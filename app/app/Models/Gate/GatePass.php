@@ -7,6 +7,8 @@ namespace App\Models\Gate;
 use App\Domain\Tenancy\BelongsToEntity;
 use App\Models\Masters\Party;
 use App\Support\Eloquent\AppendOnly;
+use App\Support\Eloquent\HasPrintedReceipt;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,13 +27,14 @@ use Illuminate\Support\Carbon;
  * @property string $party_name
  * @property string $vehicle_no
  * @property string|null $gate_entry_id
- * @property int $bag_count
- * @property string $kg_per_bag
- * @property string $total_kg
+ * @property int|null $bag_count
+ * @property string|null $kg_per_bag
+ * @property string|null $total_kg
  * @property string|null $goods
  * @property string $purpose sale | other
  * @property string|null $remarks
  * @property string|null $created_by
+ * @property Carbon|null $pass_date the date typed on the pass (null: the day it was issued)
  * @property Carbon $created_at
  * @property-read Party|null $party
  * @property-read GatePassCancellation|null $cancellation
@@ -40,6 +43,7 @@ class GatePass extends Model
 {
     use AppendOnly;
     use BelongsToEntity;
+    use HasPrintedReceipt;
     use HasUuids;
 
     public const PURPOSES = ['sale' => 'Sale (logo for selling)', 'other' => 'Other (the mill\'s logo)'];
@@ -47,11 +51,17 @@ class GatePass extends Model
     public $timestamps = false;
 
     protected $fillable = ['serial', 'party_id', 'party_name', 'vehicle_no', 'gate_entry_id', 'bag_count', 'kg_per_bag', 'total_kg',
-        'goods', 'purpose', 'remarks', 'created_by', 'created_at'];
+        'goods', 'purpose', 'remarks', 'pass_date', 'created_by', 'created_at'];
 
     protected function casts(): array
     {
-        return ['bag_count' => 'integer', 'kg_per_bag' => 'decimal:3', 'total_kg' => 'decimal:3', 'created_at' => 'datetime'];
+        return ['bag_count' => 'integer', 'kg_per_bag' => 'decimal:3', 'total_kg' => 'decimal:3', 'pass_date' => 'date', 'created_at' => 'datetime'];
+    }
+
+    /** The date on the pass. */
+    public function date(): CarbonInterface
+    {
+        return $this->pass_date ?? $this->created_at->copy()->timezone('Asia/Karachi');
     }
 
     /** @return BelongsTo<Party, $this> */
@@ -74,8 +84,8 @@ class GatePass extends Model
     public function snapshot(): array
     {
         return [
-            'serial' => $this->serial, 'party' => $this->party_name, 'vehicle' => $this->vehicle_no, 'bags' => (int) $this->bag_count,
+            'serial' => $this->serial, 'party' => $this->party_name, 'vehicle' => $this->vehicle_no, 'bags' => $this->bag_count === null ? '' : (int) $this->bag_count,
             'kg_per_bag' => (string) $this->kg_per_bag, 'total_kg' => (string) $this->total_kg, 'issued' => $this->created_at->toIso8601ZuluString(),
-        ];
+        ] + ($this->pass_date !== null ? ['date' => $this->pass_date->toDateString()] : []);   // passes made before the date field keep their code
     }
 }

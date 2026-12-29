@@ -36,7 +36,7 @@ final class SignInArea
     /** @return list<string> the mills whose area holds this account (empty: no limit) */
     public function mills(LoginAccount $account): array
     {
-        if ($account->isPlatformAdmin()) {
+        if ($account->isPlatformAdmin() || TestingMode::active()) {
             return [];
         }
         $candidates = $account->isOwner() && $account->customerId() !== null

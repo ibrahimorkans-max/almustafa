@@ -6,7 +6,10 @@ namespace App\Filament\Resources\Sales;
 
 use App\Domain\Pricing\PricingService;
 use App\Domain\Sales\SalesBillService;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Sales\SalesBillResource\Pages;
+use App\Filament\Support\PeriodFilter;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Masters\Product;
 use App\Models\Procurement\Sauda;
@@ -24,7 +27,7 @@ use Filament\Tables\Table;
 /** Sales tax invoices drafted from outbound slips. Amounts are computed, never typed. */
 class SalesBillResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = SalesBill::class;
 
@@ -67,13 +70,15 @@ class SalesBillResource extends Resource
         $rs = fn (int $state) => Units::paiseToRupees($state);
 
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['party', 'gateEntry']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['party', 'gateEntry', 'printedReceipt']))
             ->columns([
                 TextColumn::make('bill_date')->label(__('Date'))->date('d M Y')->sortable(),
                 TextColumn::make('number')->label(__('Invoice'))->placeholder('draft')->searchable(),
+                PrintedReceiptField::column(),
                 TextColumn::make('party.name')->label(__('Buyer'))->searchable(),
                 TextColumn::make('gateEntry.registration_no')->label(__('Vehicle')),
                 TextColumn::make('quantity_kg')->label(__('Qty (maund)'))->alignEnd()->formatStateUsing(fn (string $state) => Units::kgToMaund($state)),
+                TextColumn::make('discount_paise')->label(__('Discount'))->alignEnd()->formatStateUsing(fn (int $state) => $state > 0 ? Units::paiseToRupees($state) : '—'),
                 TextColumn::make('taxable_paise')->label(__('Value excl. tax'))->alignEnd()->formatStateUsing($rs),
                 TextColumn::make('tax')->label(__('Sales tax'))->alignEnd()
                     ->state(fn (SalesBill $r) => $r->isSalesTaxInvoice() ? Units::paiseToRupees($r->taxTotal()) : '—'),
@@ -81,7 +86,7 @@ class SalesBillResource extends Resource
                 TextColumn::make('status')->badge()->color(fn (string $state) => self::statusColor($state)),
             ])
             ->defaultSort('bill_date', 'desc')
-            ->filters([SelectFilter::make('status')->options(['draft' => __('Draft (to post)'), 'posted' => __('Posted'), 'cancelled' => __('Cancelled')])])
+            ->filters([PeriodFilter::make('bill_date'), SelectFilter::make('status')->options(['draft' => __('Draft (to post)'), 'posted' => __('Posted'), 'cancelled' => __('Cancelled')])])
             ->actions([ViewAction::make()]);
     }
 
@@ -93,6 +98,7 @@ class SalesBillResource extends Resource
             Section::make()->columns(4)->schema([
                 TextEntry::make('status')->badge()->color(fn (string $state) => self::statusColor($state)),
                 TextEntry::make('number')->label(__('Invoice no.'))->placeholder(__('assigned when posted')),
+                PrintedReceiptField::entry(),
                 TextEntry::make('party.name')->label(__('Buyer')),
                 TextEntry::make('buyer_strn')->label(__('Buyer STRN'))->placeholder(__('Unregistered')),
                 TextEntry::make('bill_date')->date('d M Y'),
@@ -107,6 +113,7 @@ class SalesBillResource extends Resource
                 TextEntry::make('pct_code')->label(__('PCT code'))->placeholder('—'),
                 TextEntry::make('tax_rate_bp')->label(__('Sales tax rate'))
                     ->formatStateUsing(fn (int $state, SalesBill $record) => $record->tax_exempt ? 'Exempt' : Units::bpToPercent($state)),
+                TextEntry::make('discount_paise')->label(__('Discount'))->formatStateUsing($rs),
                 TextEntry::make('taxable_paise')->label(__('Value excluding tax'))->formatStateUsing($rs),
                 TextEntry::make('sales_tax_paise')->label(__('Sales tax'))->formatStateUsing($rs),
                 TextEntry::make('further_tax_paise')->label(__('Further tax (unregistered buyer)'))->formatStateUsing($rs),

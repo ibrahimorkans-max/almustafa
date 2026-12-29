@@ -18,7 +18,7 @@ trait TranslatesResourceLabels
     {
         $group = parent::getNavigationGroup();
 
-        return $group === null ? null : Translated::text($group);
+        return $group === null ? null : Translated::group($group);
     }
 
     public static function getModelLabel(): string

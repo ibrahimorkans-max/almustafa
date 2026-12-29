@@ -24,6 +24,7 @@ use App\Models\Procurement\Sauda;
 use App\Models\Sales\DispatchOrder;
 use App\Models\Sales\SalesBill;
 use App\Support\Export\XlsxWorkbook;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 use App\Support\Values\PakistanIds;
 use App\Support\Values\Weight;
@@ -124,6 +125,9 @@ final class VehicleRegister
             if ($bill->rate_cut_paise > 0) {
                 $steps[] = 'Less quality rate cut = '.self::rs($bill->rate_cut_paise);
             }
+            if ($bill->discount_paise > 0) {
+                $steps[] = 'Less discount = '.self::rs($bill->discount_paise);
+            }
             if ($bill->round_off_paise !== 0) {
                 $steps[] = 'Round off to the rupee = '.self::rs($bill->round_off_paise);
             }
@@ -170,8 +174,11 @@ final class VehicleRegister
             $tax = $bill->sales_tax_paise + $bill->further_tax_paise;
             $steps = [
                 'Net '.self::kg($bill->quantity_kg).' = '.self::maund($bill->quantity_kg).' maund (÷ 40)',
-                'Value = '.self::maund($bill->quantity_kg).' maund × '.self::rs($bill->rate_paise_per_maund).' = '.self::rs($bill->taxable_paise),
+                'Value = '.self::maund($bill->quantity_kg).' maund × '.self::rs($bill->rate_paise_per_maund).' = '.self::rs($bill->taxable_paise + $bill->discount_paise),
             ];
+            if ($bill->discount_paise > 0) {
+                $steps[] = 'Less discount = '.self::rs($bill->discount_paise);
+            }
             if ($bill->sales_tax_paise > 0) {
                 $steps[] = 'Plus sales tax = '.self::rs($bill->sales_tax_paise);
             }
@@ -184,7 +191,7 @@ final class VehicleRegister
             $steps[] = 'Invoice total receivable = '.self::rs($bill->total_paise).' ('.self::billName('sales invoice', $bill->number, $bill->status).')';
 
             return ['state' => $bill->status === SalesBill::POSTED ? 'final' : 'bill_draft', 'label' => ucfirst(self::billName('sales invoice', $bill->number, $bill->status)),
-                'rate_paise' => $bill->rate_paise_per_maund, 'kg' => (string) $bill->quantity_kg, 'gross_paise' => $bill->taxable_paise, 'cut_paise' => 0,
+                'rate_paise' => $bill->rate_paise_per_maund, 'kg' => (string) $bill->quantity_kg, 'gross_paise' => $bill->taxable_paise + $bill->discount_paise, 'cut_paise' => 0,
                 'tax_paise' => $tax, 'wht_paise' => 0, 'round_off_paise' => $bill->round_off_paise, 'net_paise' => $bill->total_paise,
                 'bill' => $bill->number, 'steps' => $steps];
         }
@@ -243,7 +250,7 @@ final class VehicleRegister
         $decision = GateEvent::query()->where('gate_entry_id', $e->id)->whereIn('event', ['lab_accepted', 'lab_rejected'])
             ->newestFirst()->first();
         if ($decision === null) {
-            return ['No lab decision yet: no deduction.'];
+            return WeighModes::usesLab(WeighModes::of($e)) ? ['No lab decision yet: no deduction.'] : [];
         }
         if ($decision->event === 'lab_rejected') {
             return ['Lab rejected the lot: nothing is bought.'];
@@ -411,11 +418,13 @@ final class VehicleRegister
                 'scale' => $w->scale->name ?? '—',
                 'source' => $w->source === 'manual_override' ? 'MANUAL (approved)' : 'Indicator',
                 'by' => $w->creator->username ?? '—',
-                'note' => trim(($w->supersedes_id ? 'Re-weigh. ' : '').($w->reason ?? '').' '.implode(', ', array_map(fn ($f) => GateEntryResource::FLAG_LABELS[$f] ?? $f, $w->flags ?? []))),
+                'note' => trim(($w->supersedes_id ? 'Re-weigh. ' : '').($w->reason ?? '').' '.implode(', ', array_map(fn ($f) => GateEntryResource::FLAG_LABELS[$f] ?? $f, GateEntryResource::shownFlags($w->flags)))),
             ])->values()->all();
 
         $lab = [];
-        $test = LabTest::query()->where('gate_entry_id', $e->id)->latestFirst()->first();
+        $hideLab = TenantFeatureFlags::hidesLabTests($e->entity_id);
+        $noScale = TenantFeatureFlags::hidesWeightScale($e->entity_id);
+        $test = $hideLab ? null : LabTest::query()->where('gate_entry_id', $e->id)->latestFirst()->first();
         if ($test !== null) {
             foreach (LabTest::PARAMETERS as $parameter => $column) {
                 $value = $test->getAttribute($column);
@@ -430,7 +439,8 @@ final class VehicleRegister
             }
         }
 
-        $timeline = GateEvent::query()->with('actor')->where('gate_entry_id', $e->id)->chronological()->get()
+        $timeline = GateEvent::query()->with('actor')->where('gate_entry_id', $e->id)
+            ->when($hideLab, fn ($q) => $q->where('event', 'not like', 'lab%'))->chronological()->get()
             ->map(fn (GateEvent $ev) => [
                 $ev->occurred_at->timezone('Asia/Karachi')->format('d M H:i'),
                 (self::EVENT_LABELS[$ev->event] ?? ucfirst(str_replace('_', ' ', $ev->event)))
@@ -440,9 +450,9 @@ final class VehicleRegister
             ])->values()->all();
 
         return [
-            'row' => $row, 'sections' => $sections, 'weighments' => $weighments, 'lab' => $lab, 'timeline' => $timeline,
+            'row' => $row, 'sections' => $sections, 'weighments' => $weighments, 'noScale' => $noScale, 'lab' => $lab, 'timeline' => $timeline,
             'weightSteps' => $this->weightSteps($e), 'priceSteps' => $price['steps'],
-            'flags' => array_map(fn ($f) => GateEntryResource::FLAG_LABELS[$f] ?? $f, $e->flags ?? []),
+            'flags' => array_map(fn ($f) => GateEntryResource::FLAG_LABELS[$f] ?? $f, GateEntryResource::shownFlags($e->flags)),
         ] + $this->settlementSections($e, $test);
     }
 
@@ -491,7 +501,7 @@ final class VehicleRegister
             $outstanding = app(PurchaseBillService::class)->outstanding($bill);
             $out['finance'] = [
                 ['Purchase bill', trim(($bill->number ?? 'draft').' ('.$bill->status.')')], ['Gross purchase value', self::rs($bill->gross_paise)],
-                ['Quality rate cut', self::rs($bill->rate_cut_paise)], ['Income tax withheld (s.153)', self::rs($bill->wht_paise)],
+                ['Quality rate cut', self::rs($bill->rate_cut_paise)], ['Discount', self::rs($bill->discount_paise)], ['Income tax withheld (s.153)', self::rs($bill->wht_paise)],
                 ['Net supplier liability', self::rs($bill->net_paise)],
                 ['Paid', self::rs($bill->status === PurchaseBill::POSTED ? $bill->net_paise - $outstanding : 0)], ['Outstanding', self::rs($outstanding)],
                 ['Charges added to stock cost', self::rs($landed['charges_paise'])], ['Landed cost', self::rs($landed['landed_paise'])],

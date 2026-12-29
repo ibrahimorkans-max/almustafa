@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\Translated;
 use App\Filament\Concerns\TranslatesLabels;
 use App\Models\LoginAccount;
 use App\Providers\Filament\AdminPanelProvider;
@@ -35,7 +36,7 @@ class FeaturesGuide extends Page
     /** Use the whole width of a large screen: more cards side by side. */
     protected ?string $maxContentWidth = 'full';
 
-    protected ?string $subheading ='What each screen is for and how to use it. Search, press "How to use" for the steps, or click a screen to open it.';
+    protected ?string $subheading = 'What each screen is for and how to use it. Search, press "How to use" for the steps, or click a screen to open it.';
 
     /** An archive-only person (Office Coordinator) has the Office Desk alone: nothing to guide. */
     public static function canAccess(): bool
@@ -68,7 +69,7 @@ class FeaturesGuide extends Page
                 'icon' => $class::getNavigationIcon(), 'how' => FeatureHowTo::for($class)];
         }
         // In the menu's order; screens without a group first.
-        $order = ['' => -1] + array_flip(array_map(fn (string $g) => __($g), AdminPanelProvider::NAVIGATION_GROUPS));
+        $order = ['' => -1] + array_flip(array_map(fn (string $g) => Translated::group($g), AdminPanelProvider::NAVIGATION_GROUPS));
         uksort($items, fn ($a, $b) => ($order[$a] ?? 99) <=> ($order[$b] ?? 99));
         foreach ($items as &$list) {
             usort($list, fn ($a, $b) => strcmp($a['label'], $b['label']));

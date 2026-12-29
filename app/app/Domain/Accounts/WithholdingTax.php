@@ -26,12 +26,12 @@ final class WithholdingTax
         if (! config('ricemill.tax.wht_enabled') || ! IncomeTax::enabled($bill->entity_id) || $seller->wht_exempt) {
             return $none;
         }
-        $value = $bill->gross_paise - $bill->rate_cut_paise;
+        $value = $bill->gross_paise - $bill->rate_cut_paise - $bill->discount_paise;
         $year = DocumentNumbers::financialYear($bill->bill_date);
         $earlier = (int) PurchaseBill::query()->where('party_id', $seller->id)->where('status', PurchaseBill::POSTED)
-            ->whereKeyNot($bill->id)->get(['bill_date', 'gross_paise', 'rate_cut_paise'])
+            ->whereKeyNot($bill->id)->get(['bill_date', 'gross_paise', 'rate_cut_paise', 'discount_paise'])
             ->filter(fn (PurchaseBill $b) => DocumentNumbers::financialYear($b->bill_date) === $year)
-            ->sum(fn (PurchaseBill $b) => $b->gross_paise - $b->rate_cut_paise);
+            ->sum(fn (PurchaseBill $b) => $b->gross_paise - $b->rate_cut_paise - $b->discount_paise);
 
         $threshold = (int) config('ricemill.tax.wht_threshold_paise');
         $base = max(0, $earlier + $value - $threshold) - max(0, $earlier - $threshold);

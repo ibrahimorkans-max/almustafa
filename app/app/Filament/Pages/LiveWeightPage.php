@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Support\QuickLabTest;
 use App\Filament\Widgets\LiveWeightBoard;
+use App\Support\TenantFeatureFlags;
 use Filament\Pages\Page;
 
 /** Full-screen view of every weighbridge's live reading, for the gate office or a wall screen. */
@@ -35,7 +36,9 @@ class LiveWeightPage extends Page
 
     protected function getHeaderActions(): array
     {
-        return [QuickLabTest::make()];
+        return array_filter([
+            TenantFeatureFlags::hidesLabTests() ? null : QuickLabTest::make(),
+        ]);
     }
 
     protected function getHeaderWidgets(): array

@@ -7,15 +7,21 @@ namespace App\Filament\Resources\Sales\QuickBillResource\Pages;
 use App\Domain\Approvals\Exceptions\ApprovalDenied;
 use App\Domain\Sales\QuickBills;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Sales\QuickBillResource;
 use App\Filament\Support\PrintButton;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\LedgerAccount;
+use App\Models\Accounts\Payment;
+use App\Models\Accounts\Voucher;
 use App\Models\Sales\QuickBill;
+use App\Support\Locales;
+use App\Support\Values\Money;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -23,7 +29,7 @@ use Filament\Resources\Pages\ViewRecord;
 
 class ViewQuickBill extends ViewRecord
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = QuickBillResource::class;
 
@@ -31,6 +37,7 @@ class ViewQuickBill extends ViewRecord
     {
         return [
             PrintButton::header('quick_bill'),
+            PrintedReceiptField::header(),
             Action::make('cancel')->label(__('Cancel this bill'))->icon('heroicon-o-x-circle')->color('danger')
                 ->visible(fn (QuickBill $r) => $r->status === QuickBill::POSTED && (Filament::auth()->user()?->can('voucher.reverse') ?? false))
                 ->requiresConfirmation()
@@ -53,17 +60,22 @@ class ViewQuickBill extends ViewRecord
                 ->visible(fn (QuickBill $r) => $r->status === QuickBill::POSTED && $r->balancePaise() > 0 && QuickBills::canCreate())
                 ->form(fn (QuickBill $r) => [
                     TextInput::make('amount')->label(__('Amount (Rs)'))->required()->regex(Units::DECIMAL_2)->prefix('Rs')
-                        ->default(\App\Support\Values\Money::paise($r->balancePaise())->toDecimal())
+                        ->default(Money::paise($r->balancePaise())->toDecimal())
                         ->helperText(__('Left to pay: :amount', ['amount' => Units::paiseToRupees($r->balancePaise())])),
-                    Select::make('mode')->label(__('How'))->required()->default('cash')->options(\App\Support\Locales::options(QuickBill::PAYMENT_MODES)),
+                    Select::make('mode')->label(__('How'))->required()->default('cash')->options(Locales::options(QuickBill::PAYMENT_MODES)),
                     Select::make('ledger_id')->label(__('Into / from'))->required()->options(fn () => QuickBillResource::cashBankOptions())
                         ->default(fn () => LedgerAccount::query()->where('system_key', 'cash')->value('id')),
                     TextInput::make('reference')->label(__('Cheque / transaction no.'))->maxLength(60),
+                    PrintedReceiptField::input(),
                     DateTimePicker::make('paid_at')->label(__('Date and time'))->seconds(false)->default(now('Asia/Karachi'))->timezone('Asia/Karachi'),
                 ])
                 ->action(function (QuickBill $r, array $data): void {
                     try {
-                        app(QuickBills::class)->settlePayment($r, $data);
+                        $paid = app(QuickBills::class)->settlePayment($r, $data);
+                        $money = $paid->payment_id !== null ? Payment::query()->find($paid->payment_id) : Voucher::query()->find($paid->voucher_id);
+                        if ($money !== null) {
+                            PrintedReceiptField::save($money, $data[PrintedReceiptField::NAME] ?? null);
+                        }
                     } catch (BusinessRuleViolation|ApprovalDenied $e) {
                         Notification::make()->title(__($e->getMessage()))->danger()->send();
 

@@ -9,8 +9,10 @@ use App\Domain\Accounts\PaperRecordSheet;
 use App\Domain\Files\Attachments;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Domain\Tenancy\TenantContext;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Accounts\PaperRecordResource;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
@@ -18,16 +20,22 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class ListPaperRecords extends ListRecords
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = PaperRecordResource::class;
 
     protected ?string $subheading = 'Everything from the paper registers before the software: opening balances, opening stock, past purchases, sales, payments, receipts, expenses, old weighbridge slips and any other entry. Each is posted on its paper date; parties are not sent messages about them.';
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        return __(TenantFeatureFlags::hidesWeightScale() ? str_replace('old weighbridge slips and ', '', (string) $this->subheading) : (string) $this->subheading);
+    }
 
     private static function canEnter(): bool
     {

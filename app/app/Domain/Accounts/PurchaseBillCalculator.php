@@ -10,25 +10,27 @@ namespace App\Domain\Accounts;
  *   gross     = payable kg × rate per maund / 40
  *   rate cut  = payable kg × cut per maund / 40        (quality, from the lab decision)
  *   brokerage = payable kg × brokerage per maund / 40 (paid by the mill to the broker)
- *   net       = gross − rate cut, rounded to the rupee when $roundToRupee (difference = round-off)
+ *   discount  = rupees the seller lets off, typed on the draft bill
+ *   net       = gross − rate cut − discount, rounded to the rupee when $roundToRupee (difference = round-off)
  */
 final class PurchaseBillCalculator
 {
     /**
-     * @return array{gross_paise: int, rate_cut_paise: int, brokerage_paise: int, round_off_paise: int, net_paise: int}
+     * @return array{gross_paise: int, rate_cut_paise: int, brokerage_paise: int, discount_paise: int, round_off_paise: int, net_paise: int}
      */
-    public function calculate(string $payableKg, int $ratePaisePerMaund, int $rateCutPaisePerMaund, int $brokeragePaisePerMaund, bool $roundToRupee): array
+    public function calculate(string $payableKg, int $ratePaisePerMaund, int $rateCutPaisePerMaund, int $brokeragePaisePerMaund, bool $roundToRupee, int $discountPaise = 0): array
     {
         $gross = self::perMaund($payableKg, $ratePaisePerMaund);
         $cut = self::perMaund($payableKg, $rateCutPaisePerMaund);
         $brokerage = self::perMaund($payableKg, $brokeragePaisePerMaund);
-        $raw = $gross - $cut;
+        $raw = $gross - $cut - $discountPaise;
         $net = $roundToRupee ? intdiv($raw + 50, 100) * 100 : $raw;
 
         return [
             'gross_paise' => $gross,
             'rate_cut_paise' => $cut,
             'brokerage_paise' => $brokerage,
+            'discount_paise' => $discountPaise,
             'round_off_paise' => $net - $raw,
             'net_paise' => $net,
         ];

@@ -45,6 +45,9 @@ final class SettingsService
     /** 'on': entries (gate, stock, expenses, roznamcha) keep where the device was, when its browser allows it. */
     public const RECORD_LOCATION = 'privacy.record_location';
 
+    /** When testing mode ends ('' = off; App\Domain\Security\TestingMode). */
+    public const TESTING_MODE_UNTIL = 'security.testing_mode_until';
+
     /** 'on': nobody of this mill signs in, or stays signed in, outside its sites (HR → Sites). */
     public const SIGN_IN_AREA = 'security.sign_in_area';
 
@@ -112,6 +115,7 @@ final class SettingsService
             'allowed' => self::TRUSTED_DEVICES_MODES,
             'scope' => 'entity',
         ],
+        self::TESTING_MODE_UNTIL => ['default' => '', 'scope' => 'global'],
         self::SIGN_IN_AREA => ['default' => 'off', 'allowed' => ['on', 'off'], 'scope' => 'entity'],
         self::MAX_DEVICES => ['default' => 0, 'allowed' => self::MAX_DEVICES_CHOICES, 'scope' => 'entity'],
         self::SCANNER_URL => ['default' => null, 'scope' => 'entity'],

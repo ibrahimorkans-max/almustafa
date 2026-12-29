@@ -12,6 +12,7 @@ use App\Models\Inventory\PaddyLot;
 use App\Models\Masters\Party;
 use App\Models\Masters\Product;
 use App\Models\Production\ProductionBatch;
+use App\Support\TenantFeatureFlags;
 use Carbon\CarbonImmutable;
 use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -68,8 +69,8 @@ class PaddyLotResource extends Resource
                 TextColumn::make('party.name')->label(__('Supplier'))->placeholder('—')->searchable(),
                 TextColumn::make('vehicle_number')->label(__('Vehicle'))->placeholder('—')->searchable()->toggleable(),
                 TextColumn::make('received_kg')->label(__('Received (kg)'))->alignEnd()->fontFamily('mono')->sortable(),
-                TextColumn::make('moisture_percent')->label(__('Moisture %'))->alignEnd()->placeholder('—'),
-                TextColumn::make('quality')->label(__('Quality'))->placeholder('—')->toggleable(),
+                TextColumn::make('moisture_percent')->hidden(fn () => TenantFeatureFlags::hidesLabTests())->label(__('Moisture %'))->alignEnd()->placeholder('—'),
+                TextColumn::make('quality')->hidden(fn () => TenantFeatureFlags::hidesLabTests())->label(__('Quality'))->placeholder('—')->toggleable(),
                 TextColumn::make('remaining')->label(__('In stock (kg)'))->alignEnd()->fontFamily('mono')->weight('bold')
                     ->state(fn (PaddyLot $record) => $lots->trace($record)['in_stock_kg']),
                 TextColumn::make('consumed')->label(__('Milled (kg)'))->alignEnd()->fontFamily('mono')
@@ -101,8 +102,8 @@ class PaddyLotResource extends Resource
                 TextEntry::make('received_at')->label(__('Received'))->dateTime('d M Y H:i'),
                 TextEntry::make('received_kg')->label(__('Received (kg)'))->fontFamily('mono'),
                 TextEntry::make('godown.name')->label(__('First stored in')),
-                TextEntry::make('moisture_percent')->label(__('Moisture %'))->placeholder('—'),
-                TextEntry::make('quality')->label(__('Quality'))->placeholder('—'),
+                TextEntry::make('moisture_percent')->hidden(fn () => TenantFeatureFlags::hidesLabTests())->label(__('Moisture %'))->placeholder('—'),
+                TextEntry::make('quality')->hidden(fn () => TenantFeatureFlags::hidesLabTests())->label(__('Quality'))->placeholder('—'),
                 TextEntry::make('vehicle_number')->label(__('Vehicle'))->placeholder('—'),
                 TextEntry::make('rate')->label(__('Rate (Rs / kg)'))->placeholder('—')
                     ->state(fn (PaddyLot $record) => $record->rate_paise_per_kg !== null ? number_format($record->rate_paise_per_kg / 100, 2) : null),

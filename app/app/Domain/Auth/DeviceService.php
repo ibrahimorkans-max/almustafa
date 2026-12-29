@@ -9,6 +9,7 @@ use App\Domain\Approvals\ApprovalService;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Auth\Exceptions\AuthenticationFailed;
 use App\Domain\Security\SecurityNotifier;
+use App\Domain\Security\TestingMode;
 use App\Domain\Settings\SettingsService;
 use App\Domain\Tenancy\TenantContext;
 use App\Models\ApprovalRequest;
@@ -194,6 +195,9 @@ final class DeviceService
      */
     public function requiresTrustedDevice(LoginAccount $account, ?Device $device = null): bool
     {
+        if (TestingMode::active()) {
+            return false;
+        }
         if ($account->isOwner()) {
             return (bool) config('ricemill.security.super_admin_require_trusted_device');
         }
@@ -219,7 +223,7 @@ final class DeviceService
     private function assertBelowLimit(LoginAccount $account): void
     {
         $limit = (int) app(SettingsService::class)->get(SettingsService::MAX_DEVICES, $account->entity_id);
-        if ($limit <= 0 || $account->isPlatformAdmin() || self::devicesInUse($account) < $limit) {
+        if ($limit <= 0 || TestingMode::active() || $account->isPlatformAdmin() || self::devicesInUse($account) < $limit) {
             return;
         }
         $this->audit->record('auth.login.blocked', $account, meta: ['reason' => 'device_limit', 'limit' => $limit]);

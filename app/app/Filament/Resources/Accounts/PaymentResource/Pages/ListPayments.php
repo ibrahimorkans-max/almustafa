@@ -6,7 +6,9 @@ namespace App\Filament\Resources\Accounts\PaymentResource\Pages;
 
 use App\Domain\Accounts\ManualVouchers;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Accounts\PaymentResource;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\LedgerAccount;
 use App\Models\Masters\Party;
@@ -24,7 +26,7 @@ use Filament\Resources\Pages\ListRecords;
 /** Payments: money sent to a party (Request payment) and money received from one (Receive payment), any amount. */
 class ListPayments extends ListRecords
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = PaymentResource::class;
 
@@ -43,12 +45,14 @@ class ListPayments extends ListRecords
                             ->mapWithKeys(fn (LedgerAccount $l) => [$l->id => $l->displayName()])),
                     DatePicker::make('date')->default(now())->required(),
                     TextInput::make('amount')->label(__('Amount (Rs)'))->required()->regex(Units::DECIMAL_2),
+                    PrintedReceiptField::input(),
                     Textarea::make('narration')->label(__('Narration (cheque / slip / transaction number)'))->maxLength(500),
                 ])
                 ->action(function (array $data): void {
                     try {
                         $voucher = app(ManualVouchers::class)->receipt(Party::query()->findOrFail($data['party_id']), LedgerAccount::query()->findOrFail($data['into']),
                             Units::rupeesToPaise((string) $data['amount']), CarbonImmutable::parse($data['date'], 'Asia/Karachi'), $data['narration'] ?? null);
+                        PrintedReceiptField::save($voucher, $data[PrintedReceiptField::NAME] ?? null);
                         Notification::make()->success()->title('Received: receipt voucher '.$voucher->number.'.')->send();
                     } catch (BusinessRuleViolation $e) {
                         Notification::make()->danger()->title($e->getMessage())->send();

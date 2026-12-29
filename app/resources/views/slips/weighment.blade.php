@@ -8,12 +8,16 @@
     $inbound = $entry->direction === 'inbound';
     // A weight-only slip (mode 3, before the lab) and a slip of a lot weighed without a lab (mode 2) show no lab and no deduction.
     $initial = ($slip['kind'] ?? 'final') === 'initial';
-    $showLab = $inbound && ! $initial && ($slip['weigh_mode'] ?? null) !== 'no_lab';
+    // The SaaS owner may have hidden lab tests or the weight scale from this company.
+    $noLab = \App\Support\TenantFeatureFlags::hidesLabTests($entry->entity_id);
+    $noScale = \App\Support\TenantFeatureFlags::hidesWeightScale($entry->entity_id);
+    $showPayable = $inbound && ! $initial && (($slip['weigh_mode'] ?? null) !== 'no_lab' || isset($slip['settlement']));
+    $showLab = $showPayable && ! $noLab && ($slip['weigh_mode'] ?? null) !== 'no_lab';
 @endphp
 <html>
 <head><meta charset="utf-8">@include('pdf.styles')</head>
 <body>
-@include('pdf.letterhead', ['title' => $initial ? 'WEIGHMENT SLIP — WEIGHT ONLY (before lab)' : 'WEIGHMENT SLIP', 'titleUr' => 'کانٹا پرچی', 'small' => $small])
+@include('pdf.letterhead', ['title' => $initial ? ($noLab ? 'WEIGHMENT SLIP — WEIGHT ONLY' : 'WEIGHMENT SLIP — WEIGHT ONLY (before lab)') : 'WEIGHMENT SLIP', 'titleUr' => 'کانٹا پرچی', 'small' => $small])
 
 <table class="grid">
     <tr>
@@ -35,12 +39,12 @@
 </table>
 
 <table class="grid">
-    <tr><th>Weighment</th><th>Time (PKT)</th><th>Source</th><th class="r">Weight (kg)</th></tr>
+    <tr><th>Weighment</th><th>Time (PKT)</th>@if (! $noScale)<th>Source</th>@endif<th class="r">Weight (kg)</th></tr>
     @foreach ($weighments as $w)
         <tr>
             <td>{{ $w->kind === 'gross' ? 'Gross (loaded)' : ($w->kind === 'tare' ? 'Tare (empty)' : ucfirst($w->kind)) }}{{ $w->supersedes_id ? ' — re-weigh' : '' }}</td>
             <td>{{ $w->captured_at->timezone('Asia/Karachi')->format('d M H:i:s') }}</td>
-            <td>{{ $w->source === 'manual_override' ? (in_array('manual_entry', (array) $w->flags, true) ? 'TYPED BY HAND'.($w->reason ? ' — '.$w->reason : '') : 'MANUAL (approved)') : 'Weighbridge (computer)' }}</td>
+            @if (! $noScale)<td>{{ $w->source === 'manual_override' ? (in_array('manual_entry', (array) $w->flags, true) ? 'TYPED BY HAND'.($w->reason ? ' — '.$w->reason : '') : 'MANUAL (approved)') : 'Weighbridge (computer)' }}</td>@endif
             <td class="num">{{ $kg($w->weight_kg) }}</td>
         </tr>
     @endforeach
@@ -56,8 +60,12 @@
             {{ ($slip['rejected_off_vehicle'] ?? false) ? 'Taken off the vehicle; its weight is subtracted.' : 'Returned on the vehicle.' }} The net weight is the paddy accepted only.
         </td></tr>
     @endif
-    @if ($showLab)
-        <tr><td class="label">Quality deduction</td><td class="num">{{ $kg($slip['deduction_kg'] ?? '0') }} kg</td><td class="label">Lab</td><td>{{ ($slip['lab_accepted'] ?? false) ? 'Accepted' : 'Not accepted' }}</td></tr>
+    @if ($showPayable)
+        @if ($showLab)
+            <tr><td class="label">Quality deduction</td><td class="num">{{ $kg($slip['deduction_kg'] ?? '0') }} kg</td><td class="label">Lab</td><td>{{ ($slip['lab_accepted'] ?? false) ? 'Accepted' : 'Not accepted' }}</td></tr>
+        @else
+            <tr><td class="label">Deduction (Caat)</td><td class="num" colspan="3">{{ $kg($slip['deduction_kg'] ?? '0') }} kg</td></tr>
+        @endif
         <tr class="grand"><td>Payable weight</td><td class="num">{{ $kg($slip['payable_kg']) }} kg</td><td colspan="2" class="r">{{ $slip['payable_kg'] !== null ? PdfRenderer::maundKg((string) $slip['payable_kg']) : '—' }}</td></tr>
     @endif
 </table>
@@ -93,14 +101,14 @@
     </table>
 @endif
 
-@if (! empty($slip['flags']))
-    <div class="notice flags small">Notes: {{ implode(' · ', array_map(fn ($f) => GateEntryResource::FLAG_LABELS[$f] ?? $f, $slip['flags'])) }}</div>
+@if (GateEntryResource::shownFlags($slip['flags'] ?? []) !== [])
+    <div class="notice flags small">Notes: {{ implode(' · ', array_map(fn ($f) => GateEntryResource::FLAG_LABELS[$f] ?? $f, GateEntryResource::shownFlags($slip['flags']))) }}</div>
 @endif
 
 @if ($brand['slip_note'] !== '')
     <div class="box small">{{ $brand['slip_note'] }}</div>
 @endif
-@include('pdf.verify', ['small' => $small, 'note' => 'Weights come straight from the weighbridge indicator; any manual figure is marked above.'])
-@include('pdf.signatures', ['signs' => [['Weighbridge operator', 'کانٹا آپریٹر'], ['Driver', 'ڈرائیور'], [$inbound ? 'Supplier' : 'Store keeper', $inbound ? 'فروخت کنندہ' : 'اسٹور کیپر']]])
+@include('pdf.verify', ['small' => $small, 'note' => $noScale ? 'The check page shows this slip\'s vehicle and weights.' : 'Weights come straight from the weighbridge indicator; any manual figure is marked above.'])
+@include('pdf.signatures', ['signs' => [$noScale ? ['Gate keeper', 'گیٹ کیپر'] : ['Weighbridge operator', 'کانٹا آپریٹر'], ['Driver', 'ڈرائیور'], [$inbound ? 'Supplier' : 'Store keeper', $inbound ? 'فروخت کنندہ' : 'اسٹور کیپر']]])
 </body>
 </html>

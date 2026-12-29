@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Accounts;
 
 use App\Domain\Accounts\PaperRecords;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Accounts\PaperRecordResource\Pages;
 use App\Filament\Support\AttachmentsPanel;
 use App\Filament\Support\Units;
@@ -14,6 +15,8 @@ use App\Models\Masters\Godown;
 use App\Models\Masters\Party;
 use App\Models\Masters\Product;
 use App\Models\Masters\Vehicle;
+use App\Support\Locales;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\PakistanIds;
 use Carbon\CarbonImmutable;
 use Filament\Forms\Components\DatePicker;
@@ -46,7 +49,7 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class PaperRecordResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = PaperRecord::class;
 
@@ -83,7 +86,7 @@ class PaperRecordResource extends Resource
         $money = ['opening_party', 'opening_ledger', 'opening_stock', 'purchase', 'sale', 'payment', 'receipt', 'expense', 'journal'];
 
         return [
-            Select::make('kind')->label(__('What is it?'))->options(\App\Support\Locales::options(PaperRecords::KINDS))->required()->live()->native(false),
+            Select::make('kind')->label(__('What is it?'))->options(fn () => Locales::options(TenantFeatureFlags::hidesWeightScale() ? array_diff_key(PaperRecords::KINDS, ['weighment' => 1]) : PaperRecords::KINDS))->required()->live()->native(false),
             Grid::make(['default' => 1, 'sm' => 2, 'lg' => 3])->schema([
                 DatePicker::make('date')->label(__('Date on the paper'))->required()->native(false)->displayFormat('d/m/Y')->maxDate(now('Asia/Karachi')),
                 TextInput::make('book_ref')->label(__('Register and page'))->placeholder(__('Roznamcha 2024, page 37'))->maxLength(160),
@@ -150,7 +153,7 @@ class PaperRecordResource extends Resource
                 ->visible(self::for(PaperRecords::PAYMENT_KINDS))
                 ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                 ->schema([
-                    Select::make('payment_mode')->label(__('Paid by'))->options(\App\Support\Locales::options(PaperRecords::PAYMENT_MODES))->default('cash')->native(false)->live(),
+                    Select::make('payment_mode')->label(__('Paid by'))->options(Locales::options(PaperRecords::PAYMENT_MODES))->default('cash')->native(false)->live(),
                     TextInput::make('reference')->maxLength(60)
                         ->label(fn (Get $get) => in_array($get('payment_mode'), ['cheque', 'pay_order'], true) ? 'Cheque / pay order no.' : 'Transaction ID / slip no.')
                         ->required(fn (Get $get) => in_array($get('payment_mode'), ['cheque', 'pay_order', 'ibft', 'rtgs', 'raast', 'mobile'], true)),
@@ -190,7 +193,7 @@ class PaperRecordResource extends Resource
                 ->schema([
                     TextInput::make('vehicle')->label(__('Vehicle number'))->placeholder(__('MNA-21-1234'))->required(self::for(['weighment']))->maxLength(30),
                     Select::make('vehicle_type')->label(__('Vehicle type'))->native(false)
-                        ->options(\App\Support\Locales::options(array_combine(Vehicle::TYPES, array_map(fn (string $t) => Vehicle::typeLabel($t), Vehicle::TYPES)))),
+                        ->options(Locales::options(array_combine(Vehicle::TYPES, array_map(fn (string $t) => Vehicle::typeLabel($t), Vehicle::TYPES)))),
                     TextInput::make('bilty_no')->label(__('Bilty / gate pass no.'))->maxLength(40),
                     TextInput::make('driver_name')->label(__('Driver name'))->maxLength(120),
                     TextInput::make('driver_phone')->label(__('Driver phone'))->tel()->placeholder('0300-1234567')->maxLength(20),
@@ -248,7 +251,7 @@ class PaperRecordResource extends Resource
                 TextColumn::make('import_batch')->label(__('Import'))->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('kind')->options(\App\Support\Locales::options(PaperRecords::KINDS))->multiple(),
+                SelectFilter::make('kind')->options(Locales::options(PaperRecords::KINDS))->multiple(),
                 SelectFilter::make('party_id')->label(__('Party'))->relationship('party', 'name')->searchable(),
                 TernaryFilter::make('cancelled')->label(__('Cancelled'))->nullable()->attribute('cancelled_at')
                     ->trueLabel(__('Cancelled only'))->falseLabel(__('Entered only')),

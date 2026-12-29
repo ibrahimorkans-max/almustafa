@@ -14,6 +14,7 @@ use App\Domain\Saas\CustomerAccess;
 use App\Domain\Saas\PaymentGate;
 use App\Domain\Security\Lockdown;
 use App\Domain\Security\SignInArea;
+use App\Domain\Security\TestingMode;
 use App\Domain\Tenancy\TenantContext;
 use App\Filament\Pages\PaymentRequiredPage;
 use App\Models\AuthSession;
@@ -92,7 +93,7 @@ final class EnsureWebAuthSession
 
         // Signed in from a new network or a device not approved yet: held on "Verify this sign-in", with no rights,
         // until the e-mail code (or, for a network, an approval) proves it.
-        $held = $session->network_pending_at !== null || $session->device_pending_at !== null;
+        $held = ($session->network_pending_at !== null || $session->device_pending_at !== null) && ! TestingMode::active();
         if ($held) {
             $request->attributes->set(NewNetwork::HELD, true);
             if (! $request->is('livewire/*')) {

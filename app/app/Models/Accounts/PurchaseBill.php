@@ -11,6 +11,7 @@ use App\Models\Masters\Party;
 use App\Models\Masters\Product;
 use App\Models\Procurement\Sauda;
 use App\Support\Eloquent\HasOptimisticLock;
+use App\Support\Eloquent\HasPrintedReceipt;
 use App\Support\Eloquent\TracksCreator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +21,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * Purchase bill for one weighment slip, computed from the frozen slip and sauda terms.
- * Drafted automatically; posting creates the purchase voucher. Amounts are never typed in.
+ * Drafted automatically; posting creates the purchase voucher. Amounts are never typed in, except the discount.
  *
  * @property string $id
  * @property string $entity_id
@@ -37,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property int $gross_paise
  * @property int $rate_cut_paise
  * @property int $brokerage_paise
+ * @property int $discount_paise
  * @property int $round_off_paise
  * @property int $net_paise
  * @property int $wht_paise
@@ -61,6 +63,7 @@ class PurchaseBill extends Model
     use Auditable;
     use BelongsToEntity;
     use HasOptimisticLock;
+    use HasPrintedReceipt;
     use HasUuids;
     use TracksCreator;
 
@@ -72,18 +75,18 @@ class PurchaseBill extends Model
 
     protected $fillable = [
         'gate_entry_id', 'sauda_id', 'party_id', 'broker_party_id', 'product_id', 'bill_date', 'due_date', 'payable_kg',
-        'rate_paise_per_maund', 'gross_paise', 'rate_cut_paise', 'brokerage_paise', 'round_off_paise', 'net_paise', 'snapshot',
+        'rate_paise_per_maund', 'gross_paise', 'rate_cut_paise', 'brokerage_paise', 'discount_paise', 'round_off_paise', 'net_paise', 'snapshot',
     ];
 
     /** @var array<string, mixed> */
-    protected $attributes = ['status' => self::DRAFT];
+    protected $attributes = ['status' => self::DRAFT, 'discount_paise' => 0];
 
     protected function casts(): array
     {
         return [
             'bill_date' => 'date', 'due_date' => 'date', 'payable_kg' => 'decimal:3', 'rate_paise_per_maund' => 'integer',
             'gross_paise' => 'integer', 'rate_cut_paise' => 'integer', 'brokerage_paise' => 'integer', 'round_off_paise' => 'integer',
-            'net_paise' => 'integer', 'snapshot' => 'array', 'posted_at' => 'datetime', 'version' => 'integer',
+            'discount_paise' => 'integer', 'net_paise' => 'integer', 'snapshot' => 'array', 'posted_at' => 'datetime', 'version' => 'integer',
             'wht_paise' => 'integer', 'wht_rate_bp' => 'integer', 'wht_base_paise' => 'integer', 'wht_filer' => 'boolean',
         ];
     }

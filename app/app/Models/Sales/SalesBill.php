@@ -12,6 +12,7 @@ use App\Models\Masters\Party;
 use App\Models\Masters\Product;
 use App\Models\Procurement\Sauda;
 use App\Support\Eloquent\HasOptimisticLock;
+use App\Support\Eloquent\HasPrintedReceipt;
 use App\Support\Eloquent\TracksCreator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -44,6 +45,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $seller_strn
  * @property string|null $buyer_strn
  * @property string|null $buyer_ntn
+ * @property int $discount_paise
  * @property int $taxable_paise
  * @property int $sales_tax_paise
  * @property int $further_tax_paise
@@ -65,6 +67,7 @@ class SalesBill extends Model
     use Auditable;
     use BelongsToEntity;
     use HasOptimisticLock;
+    use HasPrintedReceipt;
     use HasUuids;
     use TracksCreator;
 
@@ -77,17 +80,17 @@ class SalesBill extends Model
     protected $fillable = [
         'gate_entry_id', 'dispatch_order_id', 'sauda_id', 'party_id', 'product_id', 'bill_date', 'due_date', 'quantity_kg',
         'rate_paise_per_maund', 'invoice_type', 'pct_code', 'tax_rate_bp', 'tax_exempt', 'further_tax_rate_bp', 'seller_strn', 'buyer_strn', 'buyer_ntn',
-        'taxable_paise', 'sales_tax_paise', 'further_tax_paise', 'round_off_paise', 'total_paise', 'snapshot',
+        'discount_paise', 'taxable_paise', 'sales_tax_paise', 'further_tax_paise', 'round_off_paise', 'total_paise', 'snapshot',
     ];
 
     /** @var array<string, mixed> */
-    protected $attributes = ['status' => self::DRAFT];
+    protected $attributes = ['status' => self::DRAFT, 'discount_paise' => 0];
 
     protected function casts(): array
     {
         return [
             'bill_date' => 'date', 'due_date' => 'date', 'quantity_kg' => 'decimal:3', 'rate_paise_per_maund' => 'integer',
-            'tax_rate_bp' => 'integer', 'tax_exempt' => 'boolean', 'further_tax_rate_bp' => 'integer', 'taxable_paise' => 'integer',
+            'tax_rate_bp' => 'integer', 'tax_exempt' => 'boolean', 'further_tax_rate_bp' => 'integer', 'discount_paise' => 'integer', 'taxable_paise' => 'integer',
             'sales_tax_paise' => 'integer', 'further_tax_paise' => 'integer', 'round_off_paise' => 'integer', 'total_paise' => 'integer',
             'snapshot' => 'array', 'posted_at' => 'datetime', 'version' => 'integer',
         ];

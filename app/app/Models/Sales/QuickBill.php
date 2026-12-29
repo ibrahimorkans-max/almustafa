@@ -9,6 +9,7 @@ use App\Models\Accounts\Voucher;
 use App\Models\Gate\GateEntry;
 use App\Models\Masters\Party;
 use App\Models\Procurement\Sauda;
+use App\Support\Eloquent\HasPrintedReceipt;
 use App\Support\Values\Money;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -40,6 +41,7 @@ use Illuminate\Support\Carbon;
  * @property int $service_paise
  * @property int $charges_add_paise
  * @property int $charges_less_paise
+ * @property int $discount_paise
  * @property int $net_paise
  * @property int $paid_paise
  * @property string $status
@@ -58,6 +60,7 @@ use Illuminate\Support\Carbon;
 class QuickBill extends Model
 {
     use BelongsToEntity;
+    use HasPrintedReceipt;
     use HasUuids;
 
     public const KINDS = [
@@ -97,7 +100,7 @@ class QuickBill extends Model
             'billed_at' => 'datetime', 'cancelled_at' => 'datetime',
             'out_paise' => 'integer', 'in_paise' => 'integer', 'service_paise' => 'integer',
             'charges_add_paise' => 'integer', 'charges_less_paise' => 'integer',
-            'net_paise' => 'integer', 'paid_paise' => 'integer',
+            'discount_paise' => 'integer', 'net_paise' => 'integer', 'paid_paise' => 'integer',
             'bardana_bags' => 'integer', 'bardana_rate_paise' => 'integer', 'sewing_paise' => 'integer', 'bardana_paise' => 'integer',
         ];
     }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Filament\Concerns;
 
 use App\Support\FeatureDescriptions;
+use Filament\Resources\Pages\ListRecords;
+use Filament\Resources\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 
 /**
@@ -22,27 +24,27 @@ trait TranslatesLabels
     {
         $group = parent::getNavigationGroup();
 
-        return $group === null ? null : Translated::text($group);
+        return $group === null ? null : Translated::group($group);
     }
 
     /**
      * Under the title: the page's own line, else what the screen is for (FeatureDescriptions). Shown on lists and
      * custom pages; a record's create / edit / view page keeps to its record.
      */
-    public function getSubheading(): string | Htmlable | null
+    public function getSubheading(): string|Htmlable|null
     {
         $own = parent::getSubheading();
         if (filled($own)) {
             return is_string($own) ? Translated::text($own) : $own;
         }
-        if ($this instanceof \Filament\Resources\Pages\ListRecords) {
+        if ($this instanceof ListRecords) {
             return FeatureDescriptions::for(static::getResource());
         }
 
-        return $this instanceof \Filament\Resources\Pages\Page ? null : FeatureDescriptions::for(static::class);
+        return $this instanceof Page ? null : FeatureDescriptions::for(static::class);
     }
 
-    public function getTitle(): string | Htmlable
+    public function getTitle(): string|Htmlable
     {
         $title = parent::getTitle();
 

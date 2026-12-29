@@ -6,10 +6,12 @@ namespace App\Filament\Resources\Accounts\PaymentResource\Pages;
 
 use App\Domain\Accounts\AccountsDocuments;
 use App\Domain\Accounts\PaymentService;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Accounts\PaymentResource;
 use App\Filament\Resources\ApprovalRequestResource;
 use App\Filament\Support\AttachmentsPanel;
 use App\Filament\Support\PrintButton;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\RequestsVoucherReversal;
 use App\Filament\Support\RunsDomainActions;
 use App\Filament\Support\WhatsAppFileButton;
@@ -21,9 +23,8 @@ use Filament\Resources\Pages\ViewRecord;
 
 class ViewPayment extends ViewRecord
 {
-    use \App\Filament\Concerns\TranslatesLabels;
-
     use RunsDomainActions;
+    use TranslatesLabels;
 
     protected static string $resource = PaymentResource::class;
 
@@ -52,6 +53,7 @@ class ViewPayment extends ViewRecord
                 ->visible(fn (Payment $p) => $p->status === Payment::APPROVED && $can('payment.create'))
                 ->form([TextInput::make('reference')->required()->maxLength(60)])
                 ->action(fn (Payment $p, array $data) => $this->runDomain(fn () => app(PaymentService::class)->recordReference($p, $data['reference']), 'Reference saved')),
+            PrintedReceiptField::header(),
             RequestsVoucherReversal::action(fn () => $this->record->getAttribute('status') === Payment::APPROVED ? $this->record->getAttribute('voucher_id') : null),
         ];
     }

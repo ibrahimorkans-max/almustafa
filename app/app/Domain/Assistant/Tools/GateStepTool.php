@@ -11,12 +11,15 @@ use App\Filament\Resources\Gate\GateEntryResource;
 use App\Models\Gate\GateEntry;
 use App\Models\LoginAccount;
 use App\Models\Masters\Godown;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\PakistanIds;
 
 /** The steps of a vehicle visit after weighing: lab test and decision, unloaded, slip, exit. */
 final class GateStepTool extends Tool
 {
     private const STEPS = ['lab_test', 'accept_lab', 'reject_lab', 'unloaded', 'settle', 'approve_settlement', 'slip', 'exit'];
+
+    private const LAB_STEPS = ['lab_test', 'accept_lab', 'reject_lab'];
 
     public function name(): string
     {
@@ -25,6 +28,12 @@ final class GateStepTool extends Tool
 
     public function description(): string
     {
+        if (TenantFeatureFlags::hidesLabTests()) {
+            return 'Next step of a vehicle inside the mill, in order: unloaded (optionally into a godown code) after the loaded weight, settle after the empty weight '
+                .'(optional: waste Caat kg and Caat per maund in kg per maund), approve_settlement (by someone other than the proposer), '
+                .'slip (issue the weighment slip) or exit (vehicle leaves).';
+        }
+
         return 'Next step of a vehicle inside the mill, in order: lab_test before any weighing (moisture %, broken %, green grain %, shell %, '
             .'shewad green %, red rice %, dandly %, grade; a result above its grace limit rejects the lot), accept_lab or reject_lab (with a note), '
             .'unloaded (optionally into a godown code), settle after the empty weight (waste Caat kg and Caat per maund in kg per maund), '
@@ -33,7 +42,7 @@ final class GateStepTool extends Tool
 
     public function properties(): array
     {
-        return [
+        $properties = [
             'vehicle' => ['type' => 'string', 'description' => 'Number plate or gate entry number.'],
             'step' => ['type' => 'string', 'enum' => self::STEPS],
             'moisture' => ['type' => 'number', 'description' => 'Moisture % (lab_test).'],
@@ -50,6 +59,12 @@ final class GateStepTool extends Tool
             'godown' => ['type' => 'string', 'description' => 'Godown code for unloaded, e.g. G1.'],
             'note' => ['type' => 'string'],
         ];
+        if (TenantFeatureFlags::hidesLabTests()) {
+            $properties = array_intersect_key($properties, array_flip(['vehicle', 'step', 'waste_caat', 'per_maund_caat', 'godown', 'note']));
+            $properties['step']['enum'] = array_values(array_diff(self::STEPS, self::LAB_STEPS));
+        }
+
+        return $properties;
     }
 
     public function required(): array
@@ -80,7 +95,7 @@ final class GateStepTool extends Tool
 
     public function examples(): array
     {
-        return ['lab MNA-21-1234 moisture 13.5 broken 4 grade A', 'accept lab MNA-21-1234', 'unloaded MNA-21-1234 into G1',
+        return [...(TenantFeatureFlags::hidesLabTests() ? [] : ['lab MNA-21-1234 moisture 13.5 broken 4 grade A', 'accept lab MNA-21-1234']), 'unloaded MNA-21-1234 into G1',
             'settle MNA-21-1234 waste 240 per maund 0.5', 'approve settlement MNA-21-1234', 'slip MNA-21-1234', 'exit MNA-21-1234'];
     }
 

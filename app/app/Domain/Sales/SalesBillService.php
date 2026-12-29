@@ -79,6 +79,23 @@ final class SalesBillService
         ] + $terms + $amounts);
     }
 
+    /** The discount given on a draft invoice, in paise (0 takes it off again); tax and total are worked out again on the value after it. */
+    public function setDiscount(SalesBill $bill, int $discountPaise): SalesBill
+    {
+        $this->require('ledger.post');
+
+        return DB::transaction(function () use ($bill, $discountPaise): SalesBill {
+            $bill = $this->lock($bill, SalesBill::DRAFT);
+            if ($discountPaise < 0 || $discountPaise >= $bill->taxable_paise + $bill->discount_paise) {
+                throw new BusinessRuleViolation('The discount must be less than the bill.');
+            }
+            $bill->forceFill($this->tax->calculate((string) $bill->quantity_kg, $bill->rate_paise_per_maund, $bill->tax_rate_bp,
+                $bill->further_tax_rate_bp, discountPaise: $discountPaise))->save();
+
+            return $bill;
+        });
+    }
+
     public function post(SalesBill $bill, ?string $note = null): SalesBill
     {
         $this->require('ledger.post');
@@ -93,7 +110,8 @@ final class SalesBillService
 
             $lines = [
                 ['account' => $this->chart->partyLedger($party), 'dr' => $bill->total_paise, 'bill_id' => $bill->id, 'memo' => $memo],
-                ['account' => $this->chart->system($product->category === 'by_product' ? 'sales_byproduct' : 'sales_rice'), 'cr' => $bill->taxable_paise, 'memo' => $memo],
+                ['account' => $this->chart->system($product->category === 'by_product' ? 'sales_byproduct' : 'sales_rice'), 'cr' => $bill->taxable_paise + $bill->discount_paise, 'memo' => $memo],
+                ['account' => $this->chart->system('sales_discount'), 'dr' => $bill->discount_paise, 'memo' => 'Discount'],
                 ['account' => $this->chart->system('output_sales_tax'), 'cr' => $bill->sales_tax_paise],
                 ['account' => $this->chart->system('further_tax'), 'cr' => $bill->further_tax_paise],
             ];

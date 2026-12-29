@@ -6,8 +6,11 @@ namespace App\Filament\Resources\Accounts;
 
 use App\Domain\Accounts\PurchaseBillService;
 use App\Domain\Tax\IncomeTax;
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Accounts\PurchaseBillResource\Pages;
 use App\Filament\Support\AttachmentsPanel;
+use App\Filament\Support\PeriodFilter;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\PurchaseBill;
 use Filament\Infolists\Components\Section;
@@ -22,7 +25,7 @@ use Filament\Tables\Table;
 /** Purchase bills drafted from weighment slips. Amounts are computed, never typed. */
 class PurchaseBillResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = PurchaseBill::class;
 
@@ -61,20 +64,22 @@ class PurchaseBillResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['party', 'gateEntry', 'sauda']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['party', 'gateEntry', 'sauda', 'printedReceipt']))
             ->columns([
                 TextColumn::make('bill_date')->label(__('Date'))->date('d M Y')->sortable(),
                 TextColumn::make('number')->label(__('Voucher'))->placeholder('draft')->searchable(),
+                PrintedReceiptField::column(),
                 TextColumn::make('party.name')->label(__('Party'))->searchable(),
                 TextColumn::make('gateEntry.number')->label(__('Slip')),
                 TextColumn::make('sauda.number')->label(__('Sauda')),
                 TextColumn::make('payable_kg')->label(__('Payable (maund)'))->alignEnd()->formatStateUsing(fn (string $state) => Units::kgToMaund($state)),
+                TextColumn::make('discount_paise')->label(__('Discount'))->alignEnd()->formatStateUsing(fn (int $state) => $state > 0 ? Units::paiseToRupees($state) : '—'),
                 TextColumn::make('net_paise')->label(__('Amount'))->alignEnd()->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),
                 TextColumn::make('due_date')->label(__('Due'))->date('d M Y')->sortable(),
                 TextColumn::make('status')->badge()->color(fn (string $state) => self::statusColor($state)),
             ])
             ->defaultSort('bill_date', 'desc')
-            ->filters([SelectFilter::make('status')->options(['draft' => __('Draft (to review)'), 'posted' => __('Posted'), 'cancelled' => __('Cancelled')])])
+            ->filters([PeriodFilter::make('bill_date'), SelectFilter::make('status')->options(['draft' => __('Draft (to review)'), 'posted' => __('Posted'), 'cancelled' => __('Cancelled')])])
             ->actions([ViewAction::make()]);
     }
 
@@ -86,6 +91,7 @@ class PurchaseBillResource extends Resource
             Section::make()->columns(4)->schema([
                 TextEntry::make('status')->badge()->color(fn (string $state) => self::statusColor($state)),
                 TextEntry::make('number')->label(__('Voucher'))->placeholder(__('not posted')),
+                PrintedReceiptField::entry(),
                 TextEntry::make('party.name')->label(__('Party')),
                 TextEntry::make('broker.name')->label(__('Broker'))->placeholder('—'),
                 TextEntry::make('gateEntry.number')->label(__('Weighment slip')),
@@ -98,6 +104,7 @@ class PurchaseBillResource extends Resource
                 TextEntry::make('rate_paise_per_maund')->label(__('Rate / maund'))->formatStateUsing($rupees),
                 TextEntry::make('gross_paise')->label(__('Gross'))->formatStateUsing($rupees),
                 TextEntry::make('rate_cut_paise')->label(__('Quality rate cut'))->formatStateUsing($rupees),
+                TextEntry::make('discount_paise')->label(__('Discount'))->formatStateUsing($rupees),
                 TextEntry::make('round_off_paise')->label(__('Round off'))->formatStateUsing(fn (int $state) => ($state < 0 ? '− ' : '').Units::paiseToRupees(abs($state))),
                 TextEntry::make('net_paise')->label(__('Owed to party'))->formatStateUsing($rupees)->weight('bold'),
                 TextEntry::make('brokerage_paise')->label(__('Brokerage (to broker)'))->formatStateUsing($rupees),

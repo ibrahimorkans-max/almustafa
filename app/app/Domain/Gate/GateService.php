@@ -689,7 +689,8 @@ final class GateService
             if ($this->settlementApproved($entry)) {
                 throw new BusinessRuleViolation('The settlement is already approved.');
             }
-            if (! $this->hasEvent($entry, 'lab_accepted') || $this->latestLabDecisionIsReject($entry)) {
+            // Without a lab (mode 2) the lot needs no acceptance; its Caat and price may still be settled.
+            if (WeighModes::usesLab(WeighModes::of($entry)) && (! $this->hasEvent($entry, 'lab_accepted') || $this->latestLabDecisionIsReject($entry))) {
                 throw new BusinessRuleViolation('The lot must be accepted (by the lab or after negotiation) before its settlement.');
             }
             $this->project($entry);

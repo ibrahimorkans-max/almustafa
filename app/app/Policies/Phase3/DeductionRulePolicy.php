@@ -6,10 +6,17 @@ namespace App\Policies\Phase3;
 
 use App\Models\LoginAccount;
 use App\Policies\Phase3Policies;
+use App\Support\TenantFeatureFlags;
 use Illuminate\Database\Eloquent\Model;
 
 final class DeductionRulePolicy extends Phase3Policies
 {
+    /** Nobody of a customer this feature is hidden from (the SaaS owner's choice). */
+    protected function any(LoginAccount $user, array $permissions): bool
+    {
+        return ! TenantFeatureFlags::hidesLabTests() && parent::any($user, $permissions);
+    }
+
     protected function viewPermissions(): array
     {
         return ['lab.test', 'lab.decide', 'master.view'];
@@ -22,6 +29,6 @@ final class DeductionRulePolicy extends Phase3Policies
 
     public function update(LoginAccount $user, Model $record): bool
     {
-        return $user->hasPermission('master.manage');
+        return $this->any($user, ['master.manage']);
     }
 }

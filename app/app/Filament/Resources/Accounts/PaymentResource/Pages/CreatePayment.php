@@ -8,7 +8,9 @@ use App\Domain\Accounts\PaymentService;
 use App\Domain\Accounts\PurchaseBillService;
 use App\Domain\Approvals\Exceptions\ApprovalDenied;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Accounts\PaymentResource;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\LedgerAccount;
 use App\Models\Accounts\PurchaseBill;
@@ -20,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 
 class CreatePayment extends CreateRecord
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = PaymentResource::class;
 
@@ -47,7 +49,7 @@ class CreatePayment extends CreateRecord
         }
 
         try {
-            return app(PaymentService::class)->request(
+            $payment = app(PaymentService::class)->request(
                 Party::query()->findOrFail($data['party_id']),
                 (string) $data['mode'],
                 LedgerAccount::query()->findOrFail($data['from_ledger_id']),
@@ -58,6 +60,9 @@ class CreatePayment extends CreateRecord
                 null,
                 filled($data['account_number'] ?? null) ? ['holder' => $data['account_holder'] ?? '', 'account_number' => $data['account_number'], 'bank_name' => $data['bank_name'] ?? ''] : null,
             );
+            PrintedReceiptField::save($payment, $data[PrintedReceiptField::NAME] ?? null);
+
+            return $payment;
         } catch (BusinessRuleViolation|ApprovalDenied $e) {
             throw ValidationException::withMessages(['data.amount' => $e->getMessage()]);
         }

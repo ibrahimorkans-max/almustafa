@@ -25,7 +25,7 @@
                     <x-filament::button wire:click="downloadExcel" color="gray" icon="heroicon-o-table-cells">{{ __('Excel') }}</x-filament::button>
                 @endif
             </div>
-            <p class="mt-2 text-xs text-gray-500">{{ __('Click a vehicle (or') }} <b>{{ __('Details') }}</b>{{ __(') to see everything about it — driver, licence, owner, every weighment, lab test, deductions, price working and timeline.') }} <b>{{ __('Print') }}</b> {{ __('on a row prints that one vehicle.') }}</p>
+            <p class="mt-2 text-xs text-gray-500">{{ __('Click a vehicle (or') }} <b>{{ __('Details') }}</b>{{ \App\Support\TenantFeatureFlags::hidesLabTests() ? __(') to see everything about it — driver, licence, owner, weights, price working and timeline.') : __(') to see everything about it — driver, licence, owner, every weighment, lab test, deductions, price working and timeline.') }} <b>{{ __('Print') }}</b> {{ __('on a row prints that one vehicle.') }}</p>
 
             <div class="mt-4 grid gap-3 sm:grid-cols-2">
                 @foreach ($this->summary() as $key => $t)
@@ -52,12 +52,15 @@
                 <div>
                     <h3 class="mb-2 font-semibold">{{ __('Weight') }}</h3>
                     <ol class="list-decimal space-y-1 pl-5">
-                        <li><b>{{ __('Vehicle in (paddy):') }}</b> {{ __('the loaded truck is weighed on arrival —') }} <b>{{ __('gross') }}</b>{{ __('. A sample goes to the lab.') }}</li>
+                        <li><b>{{ __('Vehicle in (paddy):') }}</b> {{ __('the loaded truck is weighed on arrival —') }} <b>{{ __('gross') }}</b>{{ \App\Support\TenantFeatureFlags::hidesLabTests() ? '.' : __('. A sample goes to the lab.') }}</li>
                         <li>{{ __('After unloading into the godown, the empty truck is weighed —') }} <b>{{ __('tare') }}</b>.</li>
                         <li><b>{{ __('Vehicle out (dispatch):') }}</b> {{ __('the other way round — empty truck first (') }}<b>{{ __('tare') }}</b>{{ __('), loaded truck before it leaves (') }}<b>{{ __('gross') }}</b>).</li>
+                        @unless (\App\Support\TenantFeatureFlags::hidesWeightScale())
                         <li>{{ __('Weights come straight from the weighbridge indicator (only a steady reading is accepted). A hand-typed weight needs a reason and a second person\'s approval, and is marked on the slip.') }}</li>
+                        @endunless
                         <li>If a vehicle is weighed again, the newest weighment replaces the old one; both stay on record.</li>
                         <li><b>Net = gross − tare.</b></li>
+                        @unless (\App\Support\TenantFeatureFlags::hidesLabTests())
                         <li><b>{{ __('Deduction') }}</b> {{ __('(inbound only), from the lab decision with the deduction rules as they were that moment:') }}
                             <ul class="mt-1 list-disc space-y-0.5 pl-5">
                                 <li>bag weight: grams per bag × number of bags;</li>
@@ -65,6 +68,7 @@
                                 <li>{{ __('above a reject limit the lot is rejected (nothing is bought).') }}</li>
                             </ul>
                         </li>
+                        @endunless
                         <li><b>Payable weight = net − deduction.</b> Stock receives the full net (what is physically in the godown); the deduction only changes what is paid.</li>
                         <li>1 maund = 40 kg.</li>
                     </ol>
@@ -74,7 +78,9 @@
                     <ol class="list-decimal space-y-1 pl-5">
                         <li>{{ __('The') }} <b>{{ __('rate per maund') }}</b> is fixed in the sauda (deal) the vehicle comes against; the gate cannot change it.</li>
                         <li><b>Gross amount = payable kg ÷ 40 × rate per maund.</b></li>
+                        @unless (\App\Support\TenantFeatureFlags::hidesLabTests())
                         <li><b>{{ __('Quality rate cut') }}</b>{{ __(': for each full 1 % a lab figure is over its free limit, the rule\'s rupees per maund are cut —') }} <b>rate cut = payable kg ÷ 40 × cut per maund</b>.</li>
+                        @endunless
                         <li><b>Net payable = gross − rate cut</b>{{ __(', rounded to the rupee.') }}</li>
                         <li>When the slip is issued the purchase bill is made from these frozen figures; income tax u/s 153 is withheld on it when it applies (filer / non-filer rate), and a broker's brokerage (kg ÷ 40 × brokerage per maund) is booked separately.</li>
                         <li><b>{{ __('Vehicle out:') }}</b> value = net kg ÷ 40 × the sauda rate; the sales invoice adds sales tax (and further tax for a buyer without STRN).</li>

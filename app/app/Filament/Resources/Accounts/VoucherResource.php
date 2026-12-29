@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Accounts;
 
+use App\Filament\Concerns\TranslatesResourceLabels;
 use App\Filament\Resources\Accounts\VoucherResource\Pages;
+use App\Filament\Support\PeriodFilter;
 use App\Filament\Support\PrintButton;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\Units;
 use App\Models\Accounts\Voucher;
 use App\Models\Accounts\VoucherLine;
-use Filament\Forms\Components\DatePicker;
+use App\Support\Locales;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\Section;
 use Filament\Infolists\Components\TextEntry;
@@ -17,7 +20,6 @@ use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +27,7 @@ use Illuminate\Database\Eloquent\Builder;
 /** All posted vouchers (append-only). */
 class VoucherResource extends Resource
 {
-    use \App\Filament\Concerns\TranslatesResourceLabels;
+    use TranslatesResourceLabels;
 
     protected static ?string $model = Voucher::class;
 
@@ -56,9 +58,17 @@ class VoucherResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(Voucher::RECEIPT_RELATIONS))
             ->columns([
                 TextColumn::make('voucher_date')->label(__('Date'))->date('d M Y')->sortable(),
                 TextColumn::make('number')->searchable(),
+                TextColumn::make('printed_receipt')->label(__('Printed receipt no.'))->placeholder('—')->fontFamily('mono')
+                    ->state(fn (Voucher $r) => PrintedReceiptField::current($r))
+                    ->searchable(query: fn (Builder $query, string $search) => $query->where(function (Builder $w) use ($search): void {
+                        foreach (Voucher::RECEIPT_RELATIONS as $relation) {
+                            $w->orWhereHas($relation, fn (Builder $q) => $q->whereRaw('LOWER(number) LIKE ?', ['%'.mb_strtolower($search).'%']));
+                        }
+                    })),
                 TextColumn::make('type')->badge()->formatStateUsing(fn (string $state) => self::TYPE_LABELS[$state] ?? $state),
                 TextColumn::make('narration')->limit(60)->wrap()->placeholder('—'),
                 TextColumn::make('total_paise')->label(__('Amount'))->alignEnd()->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),
@@ -67,11 +77,8 @@ class VoucherResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
-                SelectFilter::make('type')->options(\App\Support\Locales::options(self::TYPE_LABELS)),
-                Filter::make('dates')->form([DatePicker::make('from'), DatePicker::make('to')])
-                    ->query(fn (Builder $q, array $data) => $q
-                        ->when($data['from'] ?? null, fn ($q, $d) => $q->where('voucher_date', '>=', $d))
-                        ->when($data['to'] ?? null, fn ($q, $d) => $q->where('voucher_date', '<=', $d))),
+                SelectFilter::make('type')->options(Locales::options(self::TYPE_LABELS)),
+                PeriodFilter::make('voucher_date'),
             ])
             ->actions([ViewAction::make(), PrintButton::row('voucher')]);
     }
@@ -81,6 +88,7 @@ class VoucherResource extends Resource
         return $infolist->schema([
             Section::make()->columns(4)->schema([
                 TextEntry::make('number'),
+                TextEntry::make('printed_receipt')->label(__('Printed receipt no.'))->placeholder('—')->state(fn (Voucher $record) => PrintedReceiptField::current($record)),
                 TextEntry::make('type')->formatStateUsing(fn (string $state) => self::TYPE_LABELS[$state] ?? $state)->badge(),
                 TextEntry::make('voucher_date')->date('d M Y'),
                 TextEntry::make('total_paise')->label(__('Amount'))->formatStateUsing(fn (int $state) => Units::paiseToRupees($state)),

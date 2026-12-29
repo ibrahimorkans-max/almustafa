@@ -14,6 +14,7 @@ use App\Models\DailyWages\DailyWageSheet;
 use App\Models\Gate\GateEntry;
 use App\Models\Gate\Weighment;
 use App\Models\Gate\WeighmentCheck;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\Money;
 use Carbon\CarbonImmutable;
 
@@ -79,7 +80,7 @@ final class BusinessReport
             ['Stock value at '.$to->format('d M Y'), $rs($stock['total'])],
             ['Vehicles in (inbound)', $inbound->count().' · net '.$kg($inbound).' kg'],
             ['Vehicles out (outbound)', $outbound->count().' · net '.$kg($outbound).' kg'],
-            ['Weights checked OK / queried / not checked', $checked->filter(fn ($d) => $d === 'ok')->count().' / '.$checked->filter(fn ($d) => $d === 'query')->count().' / '.($weights->count() - $checked->count())],
+            TenantFeatureFlags::hidesWeightScale() ? null : ['Weights checked OK / queried / not checked', $checked->filter(fn ($d) => $d === 'ok')->count().' / '.$checked->filter(fn ($d) => $d === 'query')->count().' / '.($weights->count() - $checked->count())],
         ];
 
         $plRows = [];
@@ -142,7 +143,7 @@ final class BusinessReport
         return [
             'from' => $from->toDateString(), 'to' => $to->toDateString(),
             'generated_at' => now('Asia/Karachi')->format('d M Y H:i').' PKT',
-            'headline' => $headline, 'sections' => $sections,
+            'headline' => array_values(array_filter($headline)), 'sections' => $sections,
         ];
     }
 }

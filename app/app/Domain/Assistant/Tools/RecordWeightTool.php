@@ -10,6 +10,7 @@ use App\Domain\Gate\LiveCapture;
 use App\Models\Gate\GateEntry;
 use App\Models\Gate\Scale;
 use App\Models\LoginAccount;
+use App\Support\TenantFeatureFlags;
 use App\Support\Values\PakistanIds;
 
 /** Records the weight on the weighbridge now for the named vehicle (as the Live weight screen does). */
@@ -36,6 +37,12 @@ final class RecordWeightTool extends Tool
     public function required(): array
     {
         return ['registration_no'];
+    }
+
+    /** Not where the SaaS owner hid the weight scale. */
+    public function availableTo(LoginAccount $me): bool
+    {
+        return ! TenantFeatureFlags::hidesWeightScale() && parent::availableTo($me);
     }
 
     public function permission(): string

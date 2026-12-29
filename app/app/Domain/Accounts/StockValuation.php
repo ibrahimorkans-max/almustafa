@@ -37,7 +37,7 @@ final class StockValuation
         if (bccomp($receivedKg, '0', 3) <= 0) {
             return;
         }
-        $cost = $bill->gross_paise - $bill->rate_cut_paise + $bill->brokerage_paise;
+        $cost = $bill->gross_paise - $bill->rate_cut_paise - $bill->discount_paise + $bill->brokerage_paise;
         // Charges of this vehicle already posted and marked for the stock cost (freight, unloading…): its landed cost.
         $landed = Expense::query()->where('gate_entry_id', $bill->gate_entry_id)->where('capitalize_to_stock', true)
             ->where('status', Expense::POSTED)->get(['id', 'amount_paise']);
@@ -74,7 +74,7 @@ final class StockValuation
     public function landedCostOf(string $gateEntryId): array
     {
         $bill = PurchaseBill::query()->where('gate_entry_id', $gateEntryId)->where('status', '<>', PurchaseBill::CANCELLED)->first();
-        $purchase = $bill === null ? 0 : $bill->gross_paise - $bill->rate_cut_paise + $bill->brokerage_paise;
+        $purchase = $bill === null ? 0 : $bill->gross_paise - $bill->rate_cut_paise - $bill->discount_paise + $bill->brokerage_paise;
         $charges = (int) Expense::query()->where('gate_entry_id', $gateEntryId)->where('capitalize_to_stock', true)
             ->where('status', Expense::POSTED)->sum('amount_paise');
 

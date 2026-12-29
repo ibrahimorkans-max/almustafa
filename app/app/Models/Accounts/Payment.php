@@ -9,6 +9,7 @@ use App\Domain\Tenancy\BelongsToEntity;
 use App\Models\Masters\Party;
 use App\Models\Masters\PartyBankAccount;
 use App\Support\Eloquent\HasOptimisticLock;
+use App\Support\Eloquent\HasPrintedReceipt;
 use App\Support\Eloquent\TracksCreator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +49,7 @@ class Payment extends Model
     use Auditable;
     use BelongsToEntity;
     use HasOptimisticLock;
+    use HasPrintedReceipt;
     use HasUuids;
     use TracksCreator;
 

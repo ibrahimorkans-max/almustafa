@@ -17,8 +17,11 @@
 <table class="grid">
     <tr>
         <td class="label">Serial number</td><td class="mono b big">{{ $pass->serial }}</td>
-        <td class="label">Issued</td><td>{{ $pass->created_at->timezone('Asia/Karachi')->format('d M Y H:i') }} PKT</td>
+        <td class="label">Date <span class="ur">تاریخ</span></td><td class="b">{{ $pass->date()->format('d M Y') }}<div class="small muted">Issued {{ $pass->created_at->timezone('Asia/Karachi')->format('d M Y H:i') }} PKT</div></td>
     </tr>
+    @if ($pass->printedReceipt)
+        <tr><td class="label">Printed receipt no.</td><td colspan="3" class="mono b">{{ $pass->printedReceipt->number }}</td></tr>
+    @endif
     <tr>
         <td class="label">Party <span class="ur">پارٹی</span></td><td colspan="3" class="b">{{ $pass->party_name }}@if ($pass->party?->city) · {{ $pass->party->city }}@endif</td>
     </tr>
@@ -28,20 +31,24 @@
     @if ($pass->goods)
         <tr><td class="label">Goods</td><td colspan="3">{{ $pass->goods }}</td></tr>
     @endif
+    @if ($pass->bag_count !== null || $pass->kg_per_bag !== null)
     <tr>
-        <td class="label">No. of bags <span class="ur">بوریاں</span></td><td class="num b big">{{ number_format($pass->bag_count) }}</td>
-        <td class="label">Weight per bag <span class="ur">فی بوری وزن</span></td><td class="num b">{{ rtrim(rtrim(number_format((float) $pass->kg_per_bag, 3), '0'), '.') }} kg</td>
+        <td class="label">No. of bags <span class="ur">بوریاں</span></td><td class="num b big">{{ $pass->bag_count !== null ? number_format($pass->bag_count) : '—' }}</td>
+        <td class="label">Weight per bag <span class="ur">فی بوری وزن</span></td><td class="num b">{{ $pass->kg_per_bag !== null ? rtrim(rtrim(number_format((float) $pass->kg_per_bag, 3), '0'), '.').' kg' : '—' }}</td>
     </tr>
+    @endif
+    @if ($pass->total_kg !== null)
     <tr class="grand">
         <td>Total weight</td><td class="num">{{ number_format((float) $total, 3) }} kg</td>
         <td colspan="2" class="r">{{ PdfRenderer::maundKg($total) }}</td>
     </tr>
+    @endif
     @if ($pass->remarks)
         <tr><td class="label">Remarks</td><td colspan="3">{{ $pass->remarks }}</td></tr>
     @endif
 </table>
 
-<div class="notice small">The vehicle may leave only with this pass. Security checks the vehicle number and counts the bags before opening the gate.
+<div class="notice small">The vehicle may leave only with this pass. Security checks the vehicle number{{ $pass->bag_count !== null ? ' and counts the bags' : '' }} before opening the gate.
     <span class="ur" style="font-size: 120%;">گاڑی صرف اس پاس کے ساتھ باہر جا سکتی ہے۔</span></div>
 
 @include('pdf.verify', ['small' => $small, 'note' => 'The check page shows this pass\'s party, vehicle, bags and weight, and whether it was cancelled.'])

@@ -7,7 +7,9 @@ namespace App\Filament\Resources\Gate\GatePassResource\Pages;
 use App\Domain\Documents\PrintDelivery;
 use App\Domain\Gate\GatePasses;
 use App\Domain\Shared\BusinessRuleViolation;
+use App\Filament\Concerns\TranslatesLabels;
 use App\Filament\Resources\Gate\GatePassResource;
+use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\WhatsAppFileButton;
 use App\Models\Gate\GatePass;
 use App\Models\LoginAccount;
@@ -21,7 +23,7 @@ use Livewire\Component;
 
 class ManageGatePasses extends ManageRecords
 {
-    use \App\Filament\Concerns\TranslatesLabels;
+    use TranslatesLabels;
 
     protected static string $resource = GatePassResource::class;
 
@@ -41,7 +43,7 @@ class ManageGatePasses extends ManageRecords
                         throw $e;   // not reached: halt() stops here
                     }
                 })
-                ->successNotificationTitle(fn (GatePass $record) => 'Gate pass '.$record->serial.' issued: '.number_format($record->bag_count).' bags, '.number_format((float) $record->total_kg, 2).' kg.')
+                ->successNotificationTitle(fn (GatePass $record) => 'Gate pass '.$record->serial.' issued'.($record->bag_count !== null ? ': '.number_format($record->bag_count).' bags' : '').($record->total_kg !== null ? ', '.number_format((float) $record->total_kg, 2).' kg' : '').'.')
                 ->after(fn (GatePass $record, Component $livewire) => PrintDelivery::toPrinter($livewire, app(GatePasses::class)->pdf($record), self::fileName($record))),
         ];
     }
@@ -57,6 +59,7 @@ class ManageGatePasses extends ManageRecords
             WhatsAppFileButton::row('whatsapp', fn (GatePass $record) => ['party' => $record->party, 'name' => $record->party_name, 'document' => 'gate pass',
                 'number' => $record->serial, 'file' => self::fileName($record), 'pdf' => fn () => app(GatePasses::class)->pdf($record)],
                 fn (?GatePass $record) => $record === null || $record->cancellation === null)->label(__('WhatsApp')),
+            PrintedReceiptField::row(),
             Action::make('cancel')->label(__('Cancel'))->icon('heroicon-o-x-mark')->color('danger')
                 ->visible(function (GatePass $record): bool {
                     $me = Filament::auth()->user();
