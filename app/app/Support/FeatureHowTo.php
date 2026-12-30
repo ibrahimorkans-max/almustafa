@@ -55,7 +55,7 @@ final class FeatureHowTo
         ],
         'GatePassResource' => [
             'how' => 'A loaded vehicle may leave only with a gate pass, issued after its second weight and dispatch.',
-            'steps' => ['Open the dispatched vehicle.', 'Issue the gate pass and print it for the driver.', 'The gate keeper checks the pass when the vehicle leaves.', 'The date is today; an earlier date can be typed.', 'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.', 'To print a day: open the filter, choose Today, Yesterday, Day before yesterday or custom dates, then press Print.'],
+            'steps' => ['Open the dispatched vehicle.', 'Issue the gate pass and print it for the driver.', 'The gate keeper checks the pass when the vehicle leaves.', 'The date is today; an earlier date can be typed.', 'To print all passes of a day: press "Print gate passes" and choose Today, Yesterday, Day before yesterday or another date.', 'Type the "Printed receipt no." from your paper receipt; the system\'s own number stays.', 'To print a day: open the filter, choose Today, Yesterday, Day before yesterday or custom dates, then press Print.'],
         ],
         // ── Procurement ───────────────────────────────────────────────────────
         'SaudaResource' => [

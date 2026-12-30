@@ -8,16 +8,20 @@ use App\Domain\Accounts\PrintedReceipts;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Auth\ActorContext;
 use App\Domain\Documents\DocumentNumbers;
+use App\Domain\Documents\Engine\DocumentRenderer;
 use App\Domain\Documents\PdfRenderer;
+use App\Domain\Sales\SalesDocuments;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Domain\Tenancy\TenantContext;
 use App\Models\Entity;
 use App\Models\Gate\GateEntry;
+use App\Models\Gate\GateEvent;
 use App\Models\Gate\GatePass;
 use App\Models\Gate\GatePassCancellation;
 use App\Models\Masters\Party;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
+use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -132,6 +136,50 @@ final class GatePasses
     public static function code(GatePass $pass): string
     {
         return SlipRenderer::verificationCode($pass->id, $pass->snapshot());
+    }
+
+    /** The most passes printed in one go. */
+    public const MAX_TOGETHER = 100;
+
+    /**
+     * Every valid gate pass dated in the period as one PDF, a pass a page in order of date and number: the passes made
+     * here and those of sales dispatches. Cancelled passes are left out.
+     *
+     * @return array{pdf: string|null, count: int, cancelled: int}
+     */
+    public function pdfOfDates(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        if (! self::canIssue()) {
+            throw new BusinessRuleViolation('Printing gate passes needs the gate or gate pass right.');
+        }
+        if ($from->greaterThan($to)) {
+            [$from, $to] = [$to, $from];
+        }
+        $own = GatePass::query()->dated($from, $to);
+        $cancelled = (clone $own)->whereHas('cancellation')->count();
+        $own->whereDoesntHave('cancellation');
+        $sales = GateEvent::query()->gatePassesDated($from, $to);
+        $count = (clone $own)->count() + (clone $sales)->count();
+        if ($count === 0) {
+            return ['pdf' => null, 'count' => 0, 'cancelled' => $cancelled];
+        }
+        if ($count > self::MAX_TOGETHER) {
+            throw new BusinessRuleViolation('More than 100 gate passes in these dates. Choose fewer days.');
+        }
+        set_time_limit(300);
+        $jobs = [];
+        foreach ($own->with(['party', 'cancellation', 'printedReceipt'])->get() as $pass) {
+            $jobs[$pass->date()->toDateString().' '.$pass->serial] = fn () => $this->pdf($pass);
+        }
+        foreach ($sales->with(['gateEntry', 'printedReceipt'])->get() as $event) {
+            if ($event->gateEntry !== null) {
+                $jobs[$event->passDate()->toDateString().' '.($event->data['number'] ?? $event->id)] = fn () => app(SalesDocuments::class)->gatePassPdf($event->gateEntry);
+            }
+        }
+        ksort($jobs, SORT_STRING);
+        $pdfs = array_values(array_map(fn (Closure $make) => $make(), $jobs));
+
+        return ['pdf' => count($pdfs) === 1 ? $pdfs[0] : app(DocumentRenderer::class)->merge($pdfs), 'count' => count($pdfs), 'cancelled' => $cancelled];
     }
 
     public function pdf(GatePass $pass): string

@@ -38,6 +38,8 @@ use App\Models\Gate\GatePass;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
+use Mpdf\Mpdf;
+use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Support\Make;
 use Tests\Support\SalesFixtures;
 
@@ -179,4 +181,35 @@ it('keeps a printed receipt number and a typed date on the gate pass of a sales 
     expect($old->passDate()->toDateString())->toBe($this->today->toDateString())
         ->and(PrintedReceipts::canSet($entry->events()->where('event', 'slip_issued')->first()))->toBeFalse()
         ->and(fn () => app(GateService::class)->issueGatePass($entry, $this->today->addDay()->toDateString()))->toThrow(BusinessRuleViolation::class, 'future');
+});
+
+it('prints every gate pass of a date with one click, those of sales dispatches too', function () {
+    $pages = fn (string $pdf) => (new Mpdf(['tempDir' => storage_path('framework/cache/mpdf')]))->setSourceFile(StreamReader::createByString($pdf));
+    $passes = app(GatePasses::class);
+    $yesterday = $this->today->subDay();
+    foreach (['A 1', 'A 2', 'A 3'] as $vehicle) {
+        $made[] = $passes->issue(['party_name' => 'Aslam', 'vehicle_no' => $vehicle, 'pass_date' => $yesterday->toDateString()]);
+    }
+    $passes->cancel($made[2], 'Wrong vehicle');
+    $passes->issue(['party_name' => 'Bashir', 'vehicle_no' => 'B 1']);
+    GatePass::query()->create(['serial' => 'OLD-1', 'party_name' => 'Old pass', 'vehicle_no' => 'OLD 1', 'purpose' => 'other', 'created_at' => $yesterday->addHours(2)->utc()]);
+    $sale = $this->f->billFor($this->f->loadAndWeigh($this->f->order()));
+    $this->f->as($this->owner);
+    app(SalesBillService::class)->post($sale);
+    app(GateService::class)->issueGatePass(GateEntry::query()->findOrFail($sale->gate_entry_id), $yesterday->toDateString());
+
+    // Yesterday: two valid, one from before the date field, one of a dispatch; the cancelled one is left out.
+    $print = $passes->pdfOfDates($yesterday, $yesterday);
+    expect($print['count'])->toBe(4)->and($print['cancelled'])->toBe(1)->and($pages($print['pdf']))->toBe(4)
+        ->and($passes->pdfOfDates($this->today, $yesterday)['count'])->toBe(5)
+        ->and($passes->pdfOfDates($this->today, $this->today)['count'])->toBe(1);
+
+    Livewire::test(ManageGatePasses::class)->callAction('print_yesterday')->assertDispatched('rm-print')->assertNotified();
+    Livewire::test(ManageGatePasses::class)->callAction('print_day_before')->assertNotDispatched('rm-print')->assertNotified();
+    Livewire::test(ManageGatePasses::class)->callAction('print_dates', ['from' => $yesterday->toDateString()])->assertHasNoActionErrors()->assertDispatched('rm-print');
+
+    $this->f->as($this->f->acc->accountant);
+    if (! GatePasses::canIssue()) {
+        expect(fn () => $passes->pdfOfDates($yesterday, $yesterday))->toThrow(BusinessRuleViolation::class);
+    }
 });

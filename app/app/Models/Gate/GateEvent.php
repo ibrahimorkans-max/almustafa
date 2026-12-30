@@ -78,6 +78,24 @@ class GateEvent extends Model
         return is_string($typed) ? CarbonImmutable::parse($typed) : $this->occurred_at->copy()->timezone('Asia/Karachi');
     }
 
+    /**
+     * Gate passes of sales dispatches dated in the period (passDate()).
+     *
+     * @param  Builder<GateEvent>  $query
+     */
+    public function scopeGatePassesDated(Builder $query, CarbonImmutable $from, CarbonImmutable $to): void
+    {
+        $query->where('event', 'gate_pass_issued')->where(fn (Builder $w) => $w
+            ->where(fn (Builder $d) => $d->where('data->date', '>=', $from->toDateString())->where('data->date', '<=', $to->toDateString()))
+            ->orWhere(fn (Builder $d) => $d->whereNull('data->date')->where('occurred_at', '>=', $from->utc())->where('occurred_at', '<', $to->addDay()->utc())));
+    }
+
+    /** @return BelongsTo<GateEntry, $this> */
+    public function gateEntry(): BelongsTo
+    {
+        return $this->belongsTo(GateEntry::class);
+    }
+
     /** @return BelongsTo<LoginAccount, $this> */
     public function actor(): BelongsTo
     {

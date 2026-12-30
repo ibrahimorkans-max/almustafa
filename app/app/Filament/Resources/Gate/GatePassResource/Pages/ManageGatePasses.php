@@ -13,8 +13,13 @@ use App\Filament\Support\PrintedReceiptField;
 use App\Filament\Support\WhatsAppFileButton;
 use App\Models\Gate\GatePass;
 use App\Models\LoginAccount;
+use App\Support\Periods;
+use Carbon\CarbonImmutable;
+use Filament\Actions\Action as HeaderAction;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ManageRecords;
@@ -45,7 +50,46 @@ class ManageGatePasses extends ManageRecords
                 })
                 ->successNotificationTitle(fn (GatePass $record) => 'Gate pass '.$record->serial.' issued'.($record->bag_count !== null ? ': '.number_format($record->bag_count).' bags' : '').($record->total_kg !== null ? ', '.number_format((float) $record->total_kg, 2).' kg' : '').'.')
                 ->after(fn (GatePass $record, Component $livewire) => PrintDelivery::toPrinter($livewire, app(GatePasses::class)->pdf($record), self::fileName($record))),
+            ActionGroup::make([
+                ...array_map(fn (string $period, string $label) => HeaderAction::make('print_'.$period)->label(__($label))->icon('heroicon-o-printer')
+                    ->action(function () use ($period): void {
+                        [$from, $to] = Periods::range($period) ?? abort(404);
+                        $this->printDates($from, $to);
+                    }), ['today', 'yesterday', 'day_before'], ['Today', 'Yesterday', 'Day before yesterday']),
+                HeaderAction::make('print_dates')->label(__('Another date…'))->icon('heroicon-o-calendar-days')
+                    ->modalHeading(__('Print gate passes of a date'))->modalSubmitActionLabel(__('Print'))->modalWidth('md')
+                    ->form([
+                        DatePicker::make('from')->label(__('Date'))->required()->default(fn () => now('Asia/Karachi')->toDateString()),
+                        DatePicker::make('to')->label(__('To (optional, for more days)'))->afterOrEqual('from'),
+                    ])
+                    ->action(function (array $data): void {
+                        $from = CarbonImmutable::parse((string) $data['from'], 'Asia/Karachi')->startOfDay();
+                        $this->printDates($from, filled($data['to'] ?? null) ? CarbonImmutable::parse((string) $data['to'], 'Asia/Karachi')->startOfDay() : $from);
+                    }),
+            ])->label(__('Print gate passes'))->icon('heroicon-o-printer')->color('gray')->button()
+                ->visible(fn () => GatePasses::canIssue()),
         ];
+    }
+
+    /** Sends every valid pass of the dates to the printer in one go. */
+    private function printDates(CarbonImmutable $from, CarbonImmutable $to): void
+    {
+        try {
+            $print = app(GatePasses::class)->pdfOfDates($from, $to);
+        } catch (BusinessRuleViolation $e) {
+            Notification::make()->danger()->title(__($e->getMessage()))->send();
+
+            return;
+        }
+        $dates = $from->format('d M Y').($from->equalTo($to) ? '' : ' – '.$to->format('d M Y'));
+        $left = $print['cancelled'] > 0 ? __('Cancelled passes left out: :count', ['count' => $print['cancelled']]) : null;
+        if ($print['pdf'] === null) {
+            Notification::make()->warning()->title(__('No gate passes on :dates.', ['dates' => $dates]))->body($left)->send();
+
+            return;
+        }
+        PrintDelivery::toPrinter($this, $print['pdf'], 'gate-passes-'.$from->toDateString().($from->equalTo($to) ? '' : '-to-'.$to->toDateString()).'.pdf');
+        Notification::make()->success()->title(__('Printing :count gate passes of :dates.', ['count' => $print['count'], 'dates' => $dates]))->body($left)->send();
     }
 
     /** @return list<Action> */

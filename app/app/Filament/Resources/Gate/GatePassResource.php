@@ -164,12 +164,7 @@ class GatePassResource extends Resource
                     ->color(fn (GatePass $r) => $r->cancellation === null ? 'success' : 'danger'),
             ])
             ->filters([
-                PeriodFilter::make(fn (Builder $q, ?CarbonImmutable $from, ?CarbonImmutable $to) => $q->where(fn (Builder $w) => $w
-                    ->where(fn (Builder $d) => $d->whereNotNull('pass_date')->when($from, fn (Builder $x) => $x->where('pass_date', '>=', $from->toDateString()))
-                        ->when($to, fn (Builder $x) => $x->where('pass_date', '<=', $to->toDateString())))
-                    // Passes made before the date field: the day they were issued.
-                    ->orWhere(fn (Builder $d) => $d->whereNull('pass_date')->when($from, fn (Builder $x) => $x->where('created_at', '>=', $from->utc()))
-                        ->when($to, fn (Builder $x) => $x->where('created_at', '<', $to->addDay()->utc()))))),
+                PeriodFilter::make(fn (Builder $q, ?CarbonImmutable $from, ?CarbonImmutable $to) => GatePass::query()->getModel()->scopeDated($q, $from, $to)),
                 SelectFilter::make('purpose')->label(__('For'))->options(['sale' => __('Sale'), 'other' => __('Other')]),
             ])
             ->actions(ManageGatePasses::rowActions());

@@ -8,7 +8,9 @@ use App\Domain\Tenancy\BelongsToEntity;
 use App\Models\Masters\Party;
 use App\Support\Eloquent\AppendOnly;
 use App\Support\Eloquent\HasPrintedReceipt;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -62,6 +64,20 @@ class GatePass extends Model
     public function date(): CarbonInterface
     {
         return $this->pass_date ?? $this->created_at->copy()->timezone('Asia/Karachi');
+    }
+
+    /**
+     * Passes dated in the period; one made before the date field counts on the day it was issued.
+     *
+     * @param  Builder<GatePass>  $query
+     */
+    public function scopeDated(Builder $query, ?CarbonImmutable $from, ?CarbonImmutable $to): void
+    {
+        $query->where(fn (Builder $w) => $w
+            ->where(fn (Builder $d) => $d->whereNotNull('pass_date')->when($from, fn (Builder $x) => $x->where('pass_date', '>=', $from->toDateString()))
+                ->when($to, fn (Builder $x) => $x->where('pass_date', '<=', $to->toDateString())))
+            ->orWhere(fn (Builder $d) => $d->whereNull('pass_date')->when($from, fn (Builder $x) => $x->where('created_at', '>=', $from->utc()))
+                ->when($to, fn (Builder $x) => $x->where('created_at', '<', $to->addDay()->utc()))));
     }
 
     /** @return BelongsTo<Party, $this> */
